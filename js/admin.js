@@ -599,6 +599,9 @@
       });
     }
 
+    // Villám-időpontra váró (feliratkozott) vendégek listája
+    renderFlashWaitlist();
+
     // Villám-időpontok és jelentkezők
     const flashList = $('#adminFlashSlotsList');
     if (!state.flashSlots.length) {
@@ -672,6 +675,61 @@
         await window.SalonService.deleteFlashSlot(sid);
         showToast('Villám-időpont törölve!');
       });
+    });
+  }
+
+  function renderFlashWaitlist() {
+    const el = $('#adminFlashWaitlist');
+    if (!el) return;
+
+    const waiting = state.guests
+      .filter((g) => g.flashSubscribed || g.urgentEarlier)
+      .sort((a, b) => {
+        if (!!a.urgentEarlier !== !!b.urgentEarlier) return a.urgentEarlier ? -1 : 1;
+        return (a.name || '').localeCompare(b.name || '', 'hu');
+      });
+
+    const prefLabel = (p) => {
+      if (p === 'morning') return '☀️ Délelőtt';
+      if (p === 'afternoon') return '🌤 Délután';
+      return '🕐 Bármikor';
+    };
+
+    const rowsHtml = !waiting.length
+      ? '<p class="small muted mt-1">Jelenleg egyetlen vendég sincs feliratkozva a VIP Villám-időpontokra.</p>'
+      : waiting
+          .map((g) => {
+            const tokenCount = Array.from(new Set([g.fcmToken].concat(Array.isArray(g.fcmTokens) ? g.fcmTokens : []).filter(Boolean))).length;
+            return `
+              <div class="appt-list-item mt-1" style="${g.urgentEarlier ? 'border-color:#EF4444;background:rgba(220,38,38,0.08);' : ''}">
+                <div style="min-width:0;flex:1;">
+                  <div class="row-gap">
+                    <strong>${esc(g.name)}</strong>
+                    <span class="badge ${g.gender === 'male' ? 'badge-male' : 'badge-female'}">${g.gender === 'male' ? 'Férfi' : 'Női'}</span>
+                    ${g.urgentEarlier ? '<span class="badge badge-danger">🔥 Sürgős</span>' : ''}
+                  </div>
+                  <div class="small muted" style="margin-top:3px;">
+                    ${prefLabel(g.flashPreference)} · ⏱ ${Number(g.serviceDuration) || 60} perc · ${tokenCount > 0 ? '🔔 Push aktív' : '🔕 Nincs push'}
+                  </div>
+                </div>
+                <button class="btn btn-sm btn-secondary" type="button" data-waitlist-chat="${g.id}" title="Üzenet írása">💬</button>
+              </div>`;
+          })
+          .join('');
+
+    el.innerHTML = `
+      <div class="card">
+        <div class="row-between">
+          <span class="card-eyebrow">⚡ Villám-időpontra várók</span>
+          <span class="badge badge-accent">${waiting.length} fő</span>
+        </div>
+        <h2 class="card-title">Feliratkozott vendégek (várólista)</h2>
+        <p class="small muted mt-1">Akik bekapcsolták a Villám-riasztást az appjukban – a sürgősek elöl jelennek meg.</p>
+        <div class="mt-2">${rowsHtml}</div>
+      </div>`;
+
+    $$('[data-waitlist-chat]').forEach((btn) => {
+      btn.addEventListener('click', () => openAdminChat(btn.dataset.waitlistChat));
     });
   }
 
@@ -1954,6 +2012,7 @@
       state.guests = guests;
       renderGuests();
       renderCalendar();
+      renderFlashWaitlist();
       if (state.activeChatGuestId) {
         renderAdminChatThread();
         const openG = guests.find((x) => x.id === state.activeChatGuestId);
