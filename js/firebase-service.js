@@ -9,9 +9,14 @@
 
   const DEMO_KEY = 'atelier_szalon_demo_db_v1';
   let db = null;
+  let auth = null;
   let messaging = null;
   let demoMode = true;
   let demoListeners = [];
+
+  function getConfiguredAdminEmail() {
+    return String((global.APP_CONFIG && global.APP_CONFIG.ADMIN_EMAIL) || 'levi.paszi@gmail.com').trim().toLowerCase();
+  }
 
   function isFirebaseConfigured() {
     const cfg = global.APP_CONFIG && global.APP_CONFIG.FIREBASE;
@@ -211,6 +216,13 @@
         }
         db = firebase.firestore();
         try {
+          if (firebase.auth) {
+            auth = firebase.auth();
+          }
+        } catch (authErr) {
+          console.warn('Firebase Auth inicializálási hiba:', authErr);
+        }
+        try {
           await db.enablePersistence({ synchronizeTabs: true });
         } catch (_) {}
         try {
@@ -229,6 +241,156 @@
       demoMode = true;
     }
     return { demoMode };
+  }
+
+  // ---------------- FIREBASE AUTH (NÉVTELEN VENDÉG + GOOGLE ADMIN) ----------------
+  function getAuthUid() {
+    return (auth && auth.currentUser && auth.currentUser.uid) || '';
+  }
+
+  function getAuthEmail() {
+    return (auth && auth.currentUser && auth.currentUser.email) || '';
+  }
+
+  function isCurrentUserAdmin() {
+    if (demoMode) return true;
+    const u = auth && auth.currentUser;
+    if (!u || u.isAnonymous) return false;
+    return String(u.email || '').trim().toLowerCase() === getConfiguredAdminEmail();
+  }
+
+  async function waitForAuthState() {
+    if (demoMode || !auth) return null;
+    try {
+      await auth.getRedirectResult().catch(() => null);
+    } catch (_) {}
+    if (auth.currentUser) return auth.currentUser;
+    return new Promise((resolve) => {
+      let done = false;
+      const timer = setTimeout(() => {
+        if (!done) {
+          done = true;
+          resolve(auth.currentUser || null);
+        }
+      }, 3500);
+      const unsub = auth.onAuthStateChanged((user) => {
+        if (!done) {
+          done = true;
+          clearTimeout(timer);
+          try { unsub(); } catch (_) {}
+          resolve(user || null);
+        }
+      });
+    });
+  }
+
+  async function ensureGuestAuth() {
+    if (demoMode || !auth) return { ok: true, uid: '' };
+    await waitForAuthState();
+    if (auth.currentUser) {
+      return { ok: true, uid: auth.currentUser.uid };
+    }
+    try {
+      const cred = await auth.signInAnonymously();
+      return { ok: true, uid: (cred && cred.user && cred.user.uid) || '' };
+    } catch (err) {
+      console.warn('Névtelen vendég hitelesítés még nincs engedélyezve vagy hiba:', err);
+      return { ok: false, uid: '', code: err && err.code, reason: String((err && err.message) || err) };
+    }
+  }
+
+  async function claimGuestSession(guestId) {
+    if (demoMode || !auth || !guestId) return { ok: true };
+    const res = await ensureGuestAuth();
+    const uid = res.uid;
+    if (!uid) return { ok: false };
+    if (isCurrentUserAdmin()) return { ok: true, admin: true };
+
+    const cacheKey = `forfex_claimed_uid_${guestId}`;
+    const alreadyCached = localStorage.getItem(cacheKey) === uid;
+
+    const doClaim = async () => {
+      try {
+        const snap = await db.collection('guests').doc(guestId).get();
+        if (!snap.exists) return { ok: true, missing: true };
+        const data = snap.data() || {};
+        if (!data.authUid) {
+          await db.collection('guests').doc(guestId).set({ authUid: uid }, { merge: true });
+        } else if (data.authUid !== uid) {
+          return { ok: false, mismatch: true };
+        }
+        await db.collection('guestSessions').doc(uid).set({
+          guestId,
+          updatedAt: new Date().toISOString()
+        }, { merge: true });
+        localStorage.setItem(cacheKey, uid);
+        return { ok: true };
+      } catch (err) {
+        console.warn('Vendég session bekötési hiba:', err);
+        return { ok: false, error: String(err) };
+      }
+    };
+
+    if (alreadyCached) {
+      // Gyors indulás: 0ms várakozás, háttérben ellenőrizzük
+      doClaim().catch(() => {});
+      return { ok: true, cached: true };
+    }
+    return doClaim();
+  }
+
+  async function signInAdminWithGoogle() {
+    if (demoMode || !auth) return { ok: true, email: getConfiguredAdminEmail() };
+    const provider = new firebase.auth.GoogleAuthProvider();
+    provider.setCustomParameters({
+      login_hint: getConfiguredAdminEmail(),
+      prompt: 'select_account'
+    });
+    try {
+      const cred = await auth.signInWithPopup(provider);
+      const email = String((cred && cred.user && cred.user.email) || '').trim().toLowerCase();
+      if (email !== getConfiguredAdminEmail()) {
+        await auth.signOut().catch(() => {});
+        return {
+          ok: false,
+          reason: `Rossz Google-fiók (${email || 'ismeretlen'})! Kérlek a(z) ${getConfiguredAdminEmail()} fiókkal lépj be!`
+        };
+      }
+      return { ok: true, email };
+    } catch (err) {
+      const code = (err && err.code) || '';
+      if (
+        code === 'auth/popup-blocked' ||
+        code === 'auth/operation-not-supported-in-this-environment'
+      ) {
+        try {
+          await auth.signInWithRedirect(provider);
+          return { ok: false, redirecting: true };
+        } catch (redirErr) {
+          return { ok: false, reason: String((redirErr && redirErr.message) || redirErr) };
+        }
+      }
+      if (code === 'auth/operation-not-allowed' || code === 'auth/admin-restricted-operation') {
+        return {
+          ok: false,
+          reason: 'A Google bejelentkezés még nincs bekapcsolva a Firebase Console-ban (Authentication → Sign-in method → Google).'
+        };
+      }
+      if (code === 'auth/unauthorized-domain') {
+        return {
+          ok: false,
+          reason: 'A domain (levipaszi.github.io) még nincs hozzáadva a Firebase Authentication → Settings → Authorized domains listához!'
+        };
+      }
+      if (code === 'auth/popup-closed-by-user') {
+        return { ok: false, reason: 'Bezártad a Google bejelentkezési ablakot – próbáld újra!' };
+      }
+      return { ok: false, reason: String((err && err.message) || err) };
+    }
+  }
+
+  async function signOutAuth() {
+    if (auth) await auth.signOut().catch(() => {});
   }
 
   // Google Apps Script Push & Szinkronizáló híd
@@ -494,35 +656,26 @@
       return doc;
     }
 
-    // iOS duplikáció-védelem: ha már létezik azonos nevű vendég (pl. előbb Safariban lépett be,
-    // majd Főképernyőre telepítés után újra beírta a nevét), a MEGLÉVŐ profiljához kötjük vissza!
-    try {
-      const snap = await db.collection('guests').get();
-      const matches = [];
-      snap.forEach((d) => {
-        const data = Object.assign({ id: d.id }, d.data());
-        if (guestNamesMatch(data.name, normName) || guestNamesMatch(data.nameNormalized, normName)) {
-          matches.push(data);
-        }
-      });
-      if (matches.length) {
-        const chosen = pickBestExistingGuest(matches);
-        await db.collection('guests').doc(chosen.id).set({
-          theme: doc.theme,
-          gender: doc.gender,
-          nameNormalized: normName
-        }, { merge: true });
-        return Object.assign({}, chosen, {
-          theme: doc.theme,
-          gender: doc.gender,
-          _reused: true
-        });
-      }
-    } catch (err) {
-      console.warn('Meglévő vendég keresési hiba:', err);
+    if (!demoMode) {
+      await ensureGuestAuth();
+    }
+    const uid = getAuthUid();
+    if (uid && !isCurrentUserAdmin()) {
+      doc.authUid = uid;
     }
 
     await db.collection('guests').doc(id).set(doc);
+    if (uid && !isCurrentUserAdmin()) {
+      try {
+        await db.collection('guestSessions').doc(uid).set({
+          guestId: id,
+          updatedAt: new Date().toISOString()
+        }, { merge: true });
+        localStorage.setItem(`forfex_claimed_uid_${id}`, uid);
+      } catch (sessErr) {
+        console.warn('guestSessions mentési hiba:', sessErr);
+      }
+    }
     return doc;
   }
 
@@ -598,16 +751,36 @@
       });
     }
 
-    const query = ids.length > 1
-      ? db.collection('appointments').where('guestId', 'in', ids)
-      : db.collection('appointments').where('guestId', '==', guestId);
+    // Külön-külön egyenlőség-lekérdezés tagonként -> 100%-osan kompatibilis a szigorú Firestore szabályokkal!
+    const perMember = {};
+    const emit = () => {
+      const merged = [];
+      Object.keys(perMember).forEach((k) => {
+        merged.push(...perMember[k]);
+      });
+      merged.sort((a, b) => new Date(a.startIso) - new Date(b.startIso));
+      cb(merged);
+    };
 
-    return query.onSnapshot((qs) => {
-      const list = qs.docs
-        .map((d) => Object.assign({ id: d.id }, d.data()))
-        .sort((a, b) => new Date(a.startIso) - new Date(b.startIso));
-      cb(list);
-    });
+    const unsubs = ids.map((memberId) =>
+      db.collection('appointments')
+        .where('guestId', '==', memberId)
+        .onSnapshot(
+          (qs) => {
+            perMember[memberId] = qs.docs.map((d) => Object.assign({ id: d.id }, d.data()));
+            emit();
+          },
+          (err) => {
+            console.warn('Időpont figyelési hiba:', memberId, err);
+          }
+        )
+    );
+
+    return () => {
+      unsubs.forEach((u) => {
+        try { u(); } catch (_) {}
+      });
+    };
   }
 
   async function saveFamilyGroup(memberGuests, groupName) {
@@ -770,7 +943,9 @@
       if (data && (data.pricingVersion || 0) >= targetVer) {
         cb(data);
       } else {
-        await db.collection('settings').doc('pricing').set(def);
+        if (isCurrentUserAdmin()) {
+          try { await db.collection('settings').doc('pricing').set(def); } catch (_) {}
+        }
         cb(def);
       }
     });
@@ -1216,6 +1391,13 @@
     init,
     isDemoMode: () => demoMode,
     isAppsScriptConfigured,
+    waitForAuthState,
+    ensureGuestAuth,
+    claimGuestSession,
+    isCurrentUserAdmin,
+    getAuthEmail,
+    signInAdminWithGoogle,
+    signOutAuth,
     hashPin,
     requestPushPermission,
     syncPushTokenIfGranted,

@@ -2320,33 +2320,81 @@
       });
     }
 
-    // Gyors indulás gyorsítótárazott PIN hash-sel (0ms várakozás), háttérben frissítve
-    const cachedPinHash = localStorage.getItem(PIN_CACHE_KEY) || '';
-    if (cachedPinHash) {
-      state.adminConfig = { pinHash: cachedPinHash };
-      if (sessionStorage.getItem(SESSION_UNLOCK_KEY) === '1') {
-        $('#pinOverlay').classList.add('hidden');
-        startAdminSubscriptions();
+    const updateGoogleAuthUI = () => {
+      const infoEl = $('#adminGoogleAuthInfo');
+      if (!infoEl) return;
+      if (demoMode) {
+        infoEl.textContent = 'Előnézeti (Demo) mód aktív.';
+      } else if (window.SalonService.isCurrentUserAdmin()) {
+        infoEl.textContent = `✅ Hitelesítve: ${window.SalonService.getAuthEmail()}`;
       } else {
-        configurePinScreen();
+        infoEl.textContent = '⚠️ Google Admin hitelesítés szükséges.';
       }
-      window.SalonService.getAdminConfig().then((cfg) => {
-        if (cfg && cfg.pinHash) {
-          state.adminConfig = cfg;
-          localStorage.setItem(PIN_CACHE_KEY, cfg.pinHash);
+    };
+
+    const proceedToAdminPinAndApp = async () => {
+      updateGoogleAuthUI();
+      // Gyors indulás gyorsítótárazott PIN hash-sel (0ms várakozás), háttérben frissítve
+      const cachedPinHash = localStorage.getItem(PIN_CACHE_KEY) || '';
+      if (cachedPinHash) {
+        state.adminConfig = { pinHash: cachedPinHash };
+        if (sessionStorage.getItem(SESSION_UNLOCK_KEY) === '1') {
+          $('#pinOverlay').classList.add('hidden');
+          startAdminSubscriptions();
+        } else {
+          configurePinScreen();
         }
-      }).catch(() => {});
-    } else {
-      state.adminConfig = await window.SalonService.getAdminConfig();
-      if (state.adminConfig && state.adminConfig.pinHash) {
-        localStorage.setItem(PIN_CACHE_KEY, state.adminConfig.pinHash);
-      }
-      if (state.adminConfig.pinHash && sessionStorage.getItem(SESSION_UNLOCK_KEY) === '1') {
-        $('#pinOverlay').classList.add('hidden');
-        startAdminSubscriptions();
+        window.SalonService.getAdminConfig().then((cfg) => {
+          if (cfg && cfg.pinHash) {
+            state.adminConfig = cfg;
+            localStorage.setItem(PIN_CACHE_KEY, cfg.pinHash);
+          }
+        }).catch(() => {});
       } else {
-        configurePinScreen();
+        state.adminConfig = await window.SalonService.getAdminConfig();
+        if (state.adminConfig && state.adminConfig.pinHash) {
+          localStorage.setItem(PIN_CACHE_KEY, state.adminConfig.pinHash);
+        }
+        if (state.adminConfig.pinHash && sessionStorage.getItem(SESSION_UNLOCK_KEY) === '1') {
+          $('#pinOverlay').classList.add('hidden');
+          startAdminSubscriptions();
+        } else {
+          configurePinScreen();
+        }
       }
+    };
+
+    if (!demoMode) {
+      await window.SalonService.waitForAuthState();
+    }
+
+    if (!demoMode && !window.SalonService.isCurrentUserAdmin()) {
+      $('#pinOverlay').classList.add('hidden');
+      const authOverlay = $('#adminGoogleAuthOverlay');
+      const authBtn = $('#adminGoogleSignInBtn');
+      const authStatus = $('#adminGoogleAuthStatus');
+      authOverlay.classList.remove('hidden');
+
+      authBtn.addEventListener('click', async () => {
+        authBtn.disabled = true;
+        authBtn.textContent = 'Bejelentkezés...';
+        authStatus.textContent = '';
+        const res = await window.SalonService.signInAdminWithGoogle();
+        if (res && res.ok) {
+          authOverlay.classList.add('hidden');
+          await proceedToAdminPinAndApp();
+        } else if (res && res.redirecting) {
+          authStatus.style.color = 'var(--text-muted)';
+          authStatus.textContent = 'Átirányítás a Google bejelentkezéshez...';
+        } else {
+          authBtn.disabled = false;
+          authBtn.textContent = '🔑 Belépés Google-fiókkal';
+          authStatus.style.color = '#EF4444';
+          authStatus.textContent = (res && res.reason) || 'Sikertelen bejelentkezés.';
+        }
+      });
+    } else {
+      await proceedToAdminPinAndApp();
     }
   }
 

@@ -2195,10 +2195,17 @@
       switchTab('appointments');
     }
 
+    if (!demoMode) {
+      await window.SalonService.ensureGuestAuth();
+    }
+
     if (!state.guestId) {
       showInstallGateOrOnboarding();
     } else {
-      // Azonnali feliratkozás (offline Firestore cache-ből 10ms alatt rajzol, nem várakozik blokkoló get()-re!)
+      if (!demoMode) {
+        await window.SalonService.claimGuestSession(state.guestId);
+      }
+      // Azonnali feliratkozás (offline Firestore cache-ből 10ms alatt rajzol!)
       startSubscriptions();
     }
   }

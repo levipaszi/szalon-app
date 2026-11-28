@@ -1,25 +1,141 @@
 rules_version = '2';
 service cloud.firestore {
   match /databases/{database}/documents {
-    // Fix, meghívásos vendégkörű szalon PWA alapszabályok
-    // (A jelszó nélküli vendégbelépéshez és az Admin PIN-es eléréshez igazítva)
+
+    function isSignedIn() {
+      return request.auth != null;
+    }
+
+    function isAdmin() {
+      return request.auth != null
+        && request.auth.token.email_verified == true
+        && request.auth.token.email == 'levi.paszi@gmail.com';
+    }
+
+    function hasSession() {
+      return isSignedIn()
+        && exists(/databases/$(database)/documents/guestSessions/$(request.auth.uid));
+    }
+
+    function myGuestId() {
+      return get(/databases/$(database)/documents/guestSessions/$(request.auth.uid)).data.guestId;
+    }
+
+    function myGuestData() {
+      return get(/databases/$(database)/documents/guests/$(myGuestId())).data;
+    }
+
+    function canAccessGuestId(gid) {
+      return isAdmin() || (
+        hasSession() && (
+          gid == myGuestId() ||
+          (
+            'familyMemberIds' in myGuestData() &&
+            myGuestData().familyMemberIds is list &&
+            gid in myGuestData().familyMemberIds
+          )
+        )
+      );
+    }
+
+    // 1. Vendég session leképezés (névtelen auth.uid -> saját guestId)
+    match /guestSessions/{uid} {
+      allow read: if isAdmin() || (isSignedIn() && request.auth.uid == uid);
+      allow create, update: if isAdmin() || (
+        isSignedIn()
+        && request.auth.uid == uid
+        && request.resource.data.guestId is string
+        && exists(/databases/$(database)/documents/guests/$(request.resource.data.guestId))
+        && get(/databases/$(database)/documents/guests/$(request.resource.data.guestId)).data.authUid == request.auth.uid
+      );
+      allow delete: if isAdmin();
+    }
+
+    // 2. Vendégek: teljes listát CSAK az Admin látja!
+    //    Vendég kizárólag a saját profilját olvashatja/frissítheti (és meglévő profilját 1x bekötheti).
     match /guests/{guestId} {
-      allow read, write: if true;
+      allow list: if isAdmin();
+      allow get: if isAdmin() || (
+        isSignedIn() && (
+          resource == null ||
+          resource.data.authUid == request.auth.uid ||
+          !('authUid' in resource.data) ||
+          resource.data.authUid == ''
+        )
+      );
+      allow create: if isAdmin() || (
+        isSignedIn()
+        && request.resource.data.authUid == request.auth.uid
+        && request.resource.data.paired == false
+      );
+      allow update: if isAdmin() || (
+        isSignedIn()
+        && (
+          resource.data.authUid == request.auth.uid ||
+          (!('authUid' in resource.data) || resource.data.authUid == '')
+        )
+        && request.resource.data.authUid == request.auth.uid
+        && !request.resource.data.diff(resource.data).affectedKeys().hasAny([
+          'paired', 'calendarKeyword', 'calendarKeywords',
+          'familyGroupId', 'familyGroupName', 'familyMemberIds', 'familyMemberNames'
+        ])
+      );
+      allow delete: if isAdmin();
     }
+
+    // 3. Időpontok: csak a saját (vagy összevont családi) időpontok láthatók,
+    //    és vendég csak a check-in / késés / fotó / RSVP mezőket írhatja!
     match /appointments/{apptId} {
-      allow read, write: if true;
+      allow read: if canAccessGuestId(resource.data.guestId);
+      allow create, delete: if isAdmin();
+      allow update: if isAdmin() || (
+        canAccessGuestId(resource.data.guestId)
+        && request.resource.data.diff(resource.data).affectedKeys().hasOnly([
+          'mood', 'drink', 'lateNotice', 'lateSentAt',
+          'photoDataUrl', 'photoNote',
+          'attendanceStatus', 'attendanceRespondedAt',
+          'reminderPending', 'attendanceAlertDismissed'
+        ])
+      );
     }
+
+    // 4. SOS kérések: vendég csak sajátot láthat és hozhat létre; elbírálás/törlés CSAK Admin!
     match /sosRequests/{sosId} {
-      allow read, write: if true;
+      allow read: if isAdmin() || (hasSession() && resource.data.guestId == myGuestId());
+      allow create: if isAdmin() || (
+        hasSession()
+        && request.resource.data.guestId == myGuestId()
+        && request.resource.data.status == 'pending'
+      );
+      allow update, delete: if isAdmin();
     }
+
+    // 5. VIP Villám-időpontok: vendég olvashatja és jelentkezhet (csak applicants), létrehozás/döntés/törlés CSAK Admin!
     match /flashSlots/{slotId} {
-      allow read, write: if true;
+      allow read: if isSignedIn();
+      allow create, delete: if isAdmin();
+      allow update: if isAdmin() || (
+        hasSession()
+        && resource.data.status == 'open'
+        && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['applicants'])
+      );
     }
-    match /settings/{docId} {
-      allow read, write: if true;
+
+    // 6. Beállítások: árlistát & kapcsolatot vendég csak OLVASHAT; Admin beállításokat (PIN, token) CSAK Admin!
+    match /settings/pricing {
+      allow read: if isSignedIn();
+      allow write: if isAdmin();
     }
+    match /settings/contact {
+      allow read: if isSignedIn();
+      allow write: if isAdmin();
+    }
+    match /settings/admin {
+      allow read, write: if isAdmin();
+    }
+
+    // 7. Értesítési flagek: kizárólag a Google Apps Script Service Account éri el
     match /notificationFlags/{flagId} {
-      // Csak a Google Apps Script Service Account írja/olvassa
       allow read, write: if false;
     }
   }
