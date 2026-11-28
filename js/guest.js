@@ -1547,11 +1547,122 @@
     });
   }
 
+  // ---------------- ELSŐ LÉPÉS: TELEPÍTÉS -> ONBOARDING ----------------
+  let installGateWired = false;
+  function showInstallGateOrOnboarding() {
+    const gate = $('#installGateOverlay');
+    const isStandalone = window.PwaUX && window.PwaUX.isStandalone && window.PwaUX.isStandalone();
+    const isMobileOrIos = window.PwaUX && ((window.PwaUX.isIOS && window.PwaUX.isIOS()) || (window.PwaUX.isMobile && window.PwaUX.isMobile()));
+
+    // Ha már a Kezdőképernyőről (telepített appként) nyitotta meg, vagy asztali gép -> egyből belépés!
+    if (!gate || isStandalone || !isMobileOrIos || sessionStorage.getItem('forfex_skip_install_gate') === '1') {
+      setupOnboarding();
+      return;
+    }
+
+    const bodyEl = $('#installGateBody');
+    const titleEl = $('#installGateTitle');
+    if (titleEl) titleEl.textContent = window.APP_CONFIG.SALON_NAME;
+
+    const ua = navigator.userAgent || '';
+    const isIos = /iphone|ipad|ipod/i.test(ua);
+    const isIosChromeOrInApp = isIos && /crios|fxios|fban|fbav|instagram|line|messenger/i.test(ua);
+    const isSamsung = /samsungbrowser/i.test(ua);
+    const isAndroidInApp = !isIos && /fban|fbav|instagram|messenger|wv\)/i.test(ua);
+
+    const renderGateContent = (installedNow) => {
+      if (installedNow) {
+        bodyEl.innerHTML = `
+          <div class="card card-accent" style="margin-bottom:0;">
+            <div class="card-eyebrow">✅ Sikeresen telepítve!</div>
+            <p class="mt-1"><strong>Most zárd be ezt a böngésző ablakot</strong>, és nyisd meg a telefonod kezdőképernyőjén megjelent <strong>Forfex VIP</strong> ikonból!</p>
+            <p class="small muted mt-1">Ott add majd meg a neved — így biztosan működni fognak az értesítések és nem duplázódik a profilod.</p>
+          </div>`;
+        return;
+      }
+
+      if (isIos) {
+        bodyEl.innerHTML = `
+          ${isIosChromeOrInApp ? `
+            <div class="top-banner demo-banner" style="margin:0 0 12px;">
+              <span><strong>⚠️ Fontos iPhone-on:</strong> Ezt a linket <strong>Safari böngészőben</strong> nyisd meg (jobb alul/felül iránytű vagy „Megnyitás Safariban”), mert csak Safariból lehet telepíteni!</span>
+            </div>` : ''}
+          <div class="ios-install-steps">
+            <div class="ios-step"><strong>1.</strong> Koppints alul a Safari <strong>Megosztás (⬆️)</strong> gombra.</div>
+            <div class="ios-step"><strong>2.</strong> Görgess le és válaszd a <strong>„Főképernyőhöz adás” (＋)</strong> opciót, majd jobb felül <strong>Hozzáadás</strong>.</div>
+            <div class="ios-step"><strong>3.</strong> Zárd be a Safarit, és <strong>nyisd meg az új Forfex VIP ikonból</strong> — ott add meg a neved!</div>
+          </div>
+          <p class="small muted mt-2">💡 Miért fontos ez? iPhone-on csak a Főképernyőre telepített app tud emlékeztető értesítéseket küldeni, és így nem jön létre két külön profilod!</p>
+        `;
+        return;
+      }
+
+      const canNative = window.PwaUX && window.PwaUX.canNativeInstall && window.PwaUX.canNativeInstall();
+      if (canNative) {
+        bodyEl.innerHTML = `
+          <button class="btn btn-primary btn-block" id="installGateNativeBtn" type="button">
+            📲 Telepítés a kezdőképernyőre most
+          </button>
+          <p class="small muted mt-2">Telepítés után nyisd meg a telefonod kezdőképernyőjén megjelenő <strong>Forfex VIP</strong> ikonból, és ott add meg a neved!</p>
+        `;
+        const nativeBtn = $('#installGateNativeBtn');
+        if (nativeBtn) {
+          nativeBtn.addEventListener('click', async () => {
+            const res = await window.PwaUX.triggerNativeInstall();
+            if (res && res.ok) {
+              renderGateContent(true);
+            }
+          });
+        }
+      } else {
+        bodyEl.innerHTML = `
+          ${isSamsung || isAndroidInApp ? `
+            <div class="top-banner demo-banner" style="margin:0 0 12px;">
+              <span><strong>💡 Android tipp:</strong> A biztos háttér-értesítésekhez <strong>Google Chrome-ban</strong> nyisd meg ezt az oldalt, majd onnan telepítsd!</span>
+            </div>` : ''}
+          <div class="ios-install-steps">
+            <div class="ios-step"><strong>1.</strong> Koppints a böngésző jobb felső menüjére (<strong>⋮</strong>).</div>
+            <div class="ios-step"><strong>2.</strong> Válaszd az <strong>„Alkalmazás telepítése”</strong> vagy <strong>„Hozzáadás a kezdőképernyőhöz”</strong> pontot.</div>
+            <div class="ios-step"><strong>3.</strong> Nyisd meg az új <strong>Forfex VIP</strong> ikonból, és ott add meg a neved!</div>
+          </div>
+        `;
+      }
+    };
+
+    renderGateContent(false);
+    gate.classList.remove('hidden');
+
+    if (!installGateWired) {
+      installGateWired = true;
+      const skipBtn = $('#skipInstallGateBtn');
+      if (skipBtn) {
+        skipBtn.addEventListener('click', () => {
+          sessionStorage.setItem('forfex_skip_install_gate', '1');
+          gate.classList.add('hidden');
+          setupOnboarding();
+        });
+      }
+      if (window.PwaUX && window.PwaUX.onInstallReady) {
+        window.PwaUX.onInstallReady(() => {
+          if (!gate.classList.contains('hidden')) renderGateContent(false);
+        });
+      }
+      if (window.PwaUX && window.PwaUX.onAppInstalled) {
+        window.PwaUX.onAppInstalled(() => {
+          if (!gate.classList.contains('hidden')) renderGateContent(true);
+        });
+      }
+    }
+  }
+
   // ---------------- ONBOARDING ----------------
+  let onboardingWired = false;
   function setupOnboarding() {
     let selectedTheme = 'male';
     const overlay = $('#onboardingOverlay');
     overlay.classList.remove('hidden');
+    if (onboardingWired) return;
+    onboardingWired = true;
 
     $$('#onboardingThemes .theme-card').forEach((card) => {
       card.addEventListener('click', () => {
@@ -1563,22 +1674,34 @@
       });
     });
 
+    let onboardingBusy = false;
     $('#onboardingSubmitBtn').addEventListener('click', async () => {
+      if (onboardingBusy) return;
       const name = $('#onboardingName').value.trim();
       if (name.length < 2) {
         showToast('Kérlek, add meg a nevedet!');
         return;
       }
-      const created = await window.SalonService.createGuest({ name, theme: selectedTheme });
-      state.guestId = created.id;
-      localStorage.setItem(GUEST_ID_KEY, created.id);
-      overlay.classList.add('hidden');
-      startSubscriptions();
-      showToast(
-        created._reused
-          ? `Üdv újra, ${created.name}! A meglévő profilod és időpontjaid betöltve. ✅`
-          : `Üdvözlünk, ${created.name}!`
-      );
+      const btn = $('#onboardingSubmitBtn');
+      onboardingBusy = true;
+      btn.disabled = true;
+      btn.textContent = 'Belépés...';
+      try {
+        const created = await window.SalonService.createGuest({ name, theme: selectedTheme });
+        state.guestId = created.id;
+        localStorage.setItem(GUEST_ID_KEY, created.id);
+        overlay.classList.add('hidden');
+        startSubscriptions();
+        showToast(
+          created._reused
+            ? `Üdv újra, ${created.name}! A meglévő profilod és időpontjaid betöltve. ✅`
+            : `Üdvözlünk, ${created.name}!`
+        );
+      } finally {
+        onboardingBusy = false;
+        btn.disabled = false;
+        btn.textContent = 'Belépés az alkalmazásba';
+      }
     });
   }
 
@@ -1866,7 +1989,7 @@
     }
 
     if (!state.guestId) {
-      setupOnboarding();
+      showInstallGateOrOnboarding();
     } else {
       // Azonnali feliratkozás (offline Firestore cache-ből 10ms alatt rajzol, nem várakozik blokkoló get()-re!)
       startSubscriptions();

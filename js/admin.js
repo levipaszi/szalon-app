@@ -39,6 +39,45 @@
   const $ = (sel) => document.querySelector(sel);
   const $$ = (sel) => Array.from(document.querySelectorAll(sel));
 
+  // Mobil billentyűzet-védelem: ha a felhasználó épp egy mezőben gépel, a háttér Firestore-frissítés
+  // NEM írja felül az adott szekció DOM-ját, csak a fókusz elhagyása után (így soha nem ugrik el a billentyűzet!)
+  const deferredRenders = {
+    pending: false,
+    allGuests: false,
+    family: false,
+    inbox: false
+  };
+
+  function isFocusInside(el) {
+    if (!el || !document.activeElement) return false;
+    const tag = (document.activeElement.tagName || '').toUpperCase();
+    return (tag === 'INPUT' || tag === 'TEXTAREA' || tag === 'SELECT') && el.contains(document.activeElement);
+  }
+
+  let focusFlushTimer = null;
+  document.addEventListener('focusout', () => {
+    clearTimeout(focusFlushTimer);
+    // 350ms késleltetés, hogy a "Párosítás" / "Mentés" gomb kattintása biztosan lefusson még a DOM frissítése előtt!
+    focusFlushTimer = setTimeout(() => {
+      if (deferredRenders.inbox && !isFocusInside($('#adminMessagesInbox'))) {
+        deferredRenders.inbox = false;
+        renderMessagesInbox();
+      }
+      if (deferredRenders.family && !isFocusInside($('#adminFamilyGroups'))) {
+        deferredRenders.family = false;
+        renderFamilyGroups();
+      }
+      if (
+        (deferredRenders.pending && !isFocusInside($('#adminPendingGuests'))) ||
+        (deferredRenders.allGuests && !isFocusInside($('#adminAllGuests')))
+      ) {
+        deferredRenders.pending = false;
+        deferredRenders.allGuests = false;
+        renderGuests();
+      }
+    }, 350);
+  });
+
   function esc(str) {
     return String(str || '')
       .replace(/&/g, '&amp;')
@@ -776,6 +815,11 @@
   function renderMessagesInbox() {
     const inboxEl = $('#adminMessagesInbox');
     if (!inboxEl) return;
+    if (isFocusInside(inboxEl)) {
+      deferredRenders.inbox = true;
+      return;
+    }
+    deferredRenders.inbox = false;
 
     const qNorm = normSearch(state.msgSearchQuery);
     const matchingGuests = state.guests.filter((g) => guestMatchesMessageSearch(g, qNorm));
@@ -919,9 +963,14 @@
     });
   }
 
-  function renderFamilyGroups() {
+  function renderFamilyGroups(forceFromInput) {
     const el = $('#adminFamilyGroups');
     if (!el) return;
+    if (!forceFromInput && isFocusInside(el)) {
+      deferredRenders.family = true;
+      return;
+    }
+    deferredRenders.family = false;
 
     // Meglévő családi csoportok kigyűjtése
     const groupsMap = {};
@@ -1037,7 +1086,7 @@
       famSearchInp.addEventListener('input', () => {
         const pos = famSearchInp.selectionStart;
         state.familySearchQuery = famSearchInp.value || '';
-        renderFamilyGroups();
+        renderFamilyGroups(true);
         const nextInp = $('#familyMemberSearchInput');
         if (nextInp) {
           nextInp.focus();
@@ -1106,8 +1155,13 @@
     renderAdminUrgentAlerts();
 
     const pendingEl = $('#adminPendingGuests');
-    if (pending.length) {
-      pendingEl.innerHTML = `
+    const skipPending = isFocusInside(pendingEl);
+    if (skipPending) {
+      deferredRenders.pending = true;
+    } else {
+      deferredRenders.pending = false;
+      if (pending.length) {
+        pendingEl.innerHTML = `
         <div class="card card-accent">
           <div class="card-eyebrow">Párosításra vár (${pending.length})</div>
           <h2 class="card-title">Új regisztrált vendégek</h2>
@@ -1130,8 +1184,9 @@
             )
             .join('')}
         </div>`;
-    } else {
-      pendingEl.innerHTML = '';
+      } else {
+        pendingEl.innerHTML = '';
+      }
     }
 
     const now = new Date();
@@ -1142,7 +1197,12 @@
     });
 
     const allEl = $('#adminAllGuests');
-    allEl.innerHTML = `
+    const skipAll = isFocusInside(allEl);
+    if (skipAll) {
+      deferredRenders.allGuests = true;
+    } else {
+      deferredRenders.allGuests = false;
+      allEl.innerHTML = `
       <div class="card">
         <div class="card-eyebrow">Párosított vendégkör (${paired.length})</div>
         <h2 class="card-title">Vendégbeállítások &amp; Időpontjaik</h2>
@@ -1264,76 +1324,97 @@
         }
       </div>`;
 
-    $$('[data-track-guest-open]').forEach((btn) => {
-      btn.addEventListener('click', () => {
-        const gid = btn.dataset.trackGuestOpen;
-        if (state.openGuestIds.has(gid)) state.openGuestIds.delete(gid);
-        else state.openGuestIds.add(gid);
-      });
-    });
-
-    const gMapLocal = guestMap();
-    $$('[data-guest-rem]').forEach((btn) => {
-      btn.addEventListener('click', () => {
-        const appt = state.appointments.find((a) => a.id === btn.dataset.guestRem);
-        if (!appt) return;
-        const g = gMapLocal[appt.guestId] || {};
-        state.reminderTarget = { appt, guest: g };
-        $('#reminderTargetInfo').textContent = `${g.name || appt.title} – ${formatHuDateFull(appt.startIso)} (${formatTimeRange(appt.startIso, appt.endIso)})`;
-        $('#reminderCustomMsg').value = '';
-        $('#reminderModal').classList.remove('hidden');
-      });
-    });
-
-    $$('[data-pair-guest]').forEach((btn) => {
-      btn.addEventListener('click', async () => {
-        const gid = btn.dataset.pairGuest;
-        const kw = ($(`#pairInput_${gid}`).value || '').trim();
-        if (!kw) {
-          showToast('Add meg a naptár kulcsszót!');
-          return;
-        }
-        const kwArr = kw.split(/[,;\n]+/).map((s) => s.trim()).filter(Boolean);
-        await window.SalonService.updateGuest(gid, { calendarKeyword: kw, calendarKeywords: kwArr, paired: true });
-        showToast(`Párosítva: ${kw}! Naptár szinkronizálása...`);
-        window.SalonService.triggerCalendarSync();
-      });
-    });
-
-    $$('[data-save-guest]').forEach((btn) => {
-      btn.addEventListener('click', async () => {
-        const gid = btn.dataset.saveGuest;
-        const theme = $(`#gTheme_${gid}`).value;
-        const rawKw = $(`#gKey_${gid}`).value.trim();
-        const kwArr = rawKw.split(/[,;\n]+/).map((s) => s.trim()).filter(Boolean);
-        await window.SalonService.updateGuest(gid, {
-          calendarKeyword: rawKw,
-          calendarKeywords: kwArr,
-          serviceDuration: Number($(`#gDur_${gid}`).value),
-          cycleDays: Number($(`#gCyc_${gid}`).value) || 35,
-          theme,
-          gender: theme === 'male' ? 'male' : 'female'
+      allEl.querySelectorAll('[data-track-guest-open]').forEach((btn) => {
+        btn.addEventListener('click', () => {
+          const gid = btn.dataset.trackGuestOpen;
+          if (state.openGuestIds.has(gid)) state.openGuestIds.delete(gid);
+          else state.openGuestIds.add(gid);
         });
-        showToast('Vendég adatai és kulcsszavai mentve! Naptár szinkronizálása...');
-        window.SalonService.triggerCalendarSync();
       });
-    });
 
-    $$('[data-delete-guest]').forEach((btn) => {
-      btn.addEventListener('click', async () => {
-        const gid = btn.dataset.deleteGuest;
-        const gname = btn.dataset.deleteName || 'ezt a vendéget';
-        if (!window.confirm(`Biztosan törlöd ${gname} profilját és a hozzá tartozó szinkronizált időpontokat az alkalmazásból? (A Google Naptáradból semmi nem törlődik!)`)) {
-          return;
-        }
-        await window.SalonService.deleteGuest(gid);
-        showToast(`Vendég törölve: ${gname}`);
+      const gMapLocal = guestMap();
+      allEl.querySelectorAll('[data-guest-rem]').forEach((btn) => {
+        btn.addEventListener('click', () => {
+          const appt = state.appointments.find((a) => a.id === btn.dataset.guestRem);
+          if (!appt) return;
+          const g = gMapLocal[appt.guestId] || {};
+          state.reminderTarget = { appt, guest: g };
+          $('#reminderTargetInfo').textContent = `${g.name || appt.title} – ${formatHuDateFull(appt.startIso)} (${formatTimeRange(appt.startIso, appt.endIso)})`;
+          $('#reminderCustomMsg').value = '';
+          $('#reminderModal').classList.remove('hidden');
+        });
       });
-    });
 
-    $$('[data-open-chat]').forEach((btn) => {
-      btn.addEventListener('click', () => openAdminChat(btn.dataset.openChat));
-    });
+      allEl.querySelectorAll('[data-save-guest]').forEach((btn) => {
+        btn.addEventListener('click', async () => {
+          const gid = btn.dataset.saveGuest;
+          const theme = $(`#gTheme_${gid}`).value;
+          const rawKw = $(`#gKey_${gid}`).value.trim();
+          const kwArr = rawKw.split(/[,;\n]+/).map((s) => s.trim()).filter(Boolean);
+          if (document.activeElement && document.activeElement.blur) document.activeElement.blur();
+          await window.SalonService.updateGuest(gid, {
+            calendarKeyword: rawKw,
+            calendarKeywords: kwArr,
+            serviceDuration: Number($(`#gDur_${gid}`).value),
+            cycleDays: Number($(`#gCyc_${gid}`).value) || 35,
+            theme,
+            gender: theme === 'male' ? 'male' : 'female'
+          });
+          showToast('Vendég adatai és kulcsszavai mentve! Naptár szinkronizálása...');
+          window.SalonService.triggerCalendarSync();
+        });
+      });
+
+      allEl.querySelectorAll('[data-delete-guest]').forEach((btn) => {
+        btn.addEventListener('click', async () => {
+          const gid = btn.dataset.deleteGuest;
+          const gname = btn.dataset.deleteName || 'ezt a vendéget';
+          if (!window.confirm(`Biztosan törlöd ${gname} profilját és a hozzá tartozó szinkronizált időpontokat az alkalmazásból? (A Google Naptáradból semmi nem törlődik!)`)) {
+            return;
+          }
+          await window.SalonService.deleteGuest(gid);
+          showToast(`Vendég törölve: ${gname}`);
+        });
+      });
+
+      allEl.querySelectorAll('[data-open-chat]').forEach((btn) => {
+        btn.addEventListener('click', () => openAdminChat(btn.dataset.openChat));
+      });
+    }
+
+    if (!skipPending && pendingEl) {
+      pendingEl.querySelectorAll('[data-pair-guest]').forEach((btn) => {
+        btn.addEventListener('click', async () => {
+          const gid = btn.dataset.pairGuest;
+          const kw = ($(`#pairInput_${gid}`).value || '').trim();
+          if (!kw) {
+            showToast('Add meg a naptár kulcsszót!');
+            return;
+          }
+          if (document.activeElement && document.activeElement.blur) document.activeElement.blur();
+          const kwArr = kw.split(/[,;\n]+/).map((s) => s.trim()).filter(Boolean);
+          await window.SalonService.updateGuest(gid, { calendarKeyword: kw, calendarKeywords: kwArr, paired: true });
+          showToast(`Párosítva: ${kw}! Naptár szinkronizálása...`);
+          window.SalonService.triggerCalendarSync();
+        });
+      });
+
+      pendingEl.querySelectorAll('[data-delete-guest]').forEach((btn) => {
+        btn.addEventListener('click', async () => {
+          const gid = btn.dataset.deleteGuest;
+          const gname = btn.dataset.deleteName || 'ezt a vendéget';
+          if (!window.confirm(`Biztosan törlöd ${gname} profilját és a hozzá tartozó szinkronizált időpontokat az alkalmazásból? (A Google Naptáradból semmi nem törlődik!)`)) {
+            return;
+          }
+          await window.SalonService.deleteGuest(gid);
+          showToast(`Vendég törölve: ${gname}`);
+        });
+      });
+
+      pendingEl.querySelectorAll('[data-open-chat]').forEach((btn) => {
+        btn.addEventListener('click', () => openAdminChat(btn.dataset.openChat));
+      });
+    }
   }
 
   function openAdminChat(guestId) {

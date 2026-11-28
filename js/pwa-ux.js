@@ -9,6 +9,8 @@
   let deferredInstallPrompt = null;
   let audioCtx = null;
   let soundUnlocked = false;
+  const installReadyListeners = [];
+  const appInstalledListeners = [];
   const DISMISS_KEY_PREFIX = 'atelier_install_dismissed_v1_';
 
   function isStandalone() {
@@ -320,12 +322,18 @@
       e.preventDefault();
       deferredInstallPrompt = e;
       renderPromptCard(true);
+      installReadyListeners.forEach((fn) => {
+        try { fn(); } catch (_) {}
+      });
     });
 
     window.addEventListener('appinstalled', () => {
       deferredInstallPrompt = null;
       if (container) container.classList.add('hidden');
       if (headerBtn) headerBtn.classList.add('hidden');
+      appInstalledListeners.forEach((fn) => {
+        try { fn(); } catch (_) {}
+      });
     });
 
     if (headerBtn) {
@@ -412,8 +420,35 @@
     };
   }
 
+  async function triggerNativeInstall() {
+    if (!deferredInstallPrompt) return { ok: false };
+    deferredInstallPrompt.prompt();
+    const choice = await deferredInstallPrompt.userChoice;
+    const accepted = !!(choice && choice.outcome === 'accepted');
+    if (accepted) deferredInstallPrompt = null;
+    return { ok: accepted, outcome: choice && choice.outcome };
+  }
+
+  function onInstallReady(cb) {
+    if (typeof cb !== 'function') return;
+    installReadyListeners.push(cb);
+    if (deferredInstallPrompt) {
+      try { cb(); } catch (_) {}
+    }
+  }
+
+  function onAppInstalled(cb) {
+    if (typeof cb === 'function') appInstalledListeners.push(cb);
+  }
+
   global.PwaUX = {
     isStandalone,
+    isIOS,
+    isMobile,
+    canNativeInstall: () => !!deferredInstallPrompt,
+    triggerNativeInstall,
+    onInstallReady,
+    onAppInstalled,
     playTone,
     vibrate,
     showAttentionAlert,

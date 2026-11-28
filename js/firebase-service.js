@@ -390,8 +390,23 @@
       .toLowerCase()
       .normalize('NFD')
       .replace(/[\u0300-\u036f]/g, '')
+      .replace(/[^a-z0-9\s]/g, ' ')
       .replace(/\s+/g, ' ')
       .trim();
+  }
+
+  function guestNamesMatch(nameA, nameB) {
+    const a = normalizeGuestName(nameA);
+    const b = normalizeGuestName(nameB);
+    if (!a || !b) return false;
+    if (a === b) return true;
+    // Megfordított névsorrend védelem (pl. "Kovács Anna" vs "Anna Kovács")
+    const pa = a.split(' ');
+    const pb = b.split(' ');
+    if (pa.length >= 2 && pa.length === pb.length) {
+      return pa.slice().sort().join(' ') === pb.slice().sort().join(' ');
+    }
+    return false;
   }
 
   function pickBestExistingGuest(matches) {
@@ -486,7 +501,7 @@
       const matches = [];
       snap.forEach((d) => {
         const data = Object.assign({ id: d.id }, d.data());
-        if (normalizeGuestName(data.name) === normName || data.nameNormalized === normName) {
+        if (guestNamesMatch(data.name, normName) || guestNamesMatch(data.nameNormalized, normName)) {
           matches.push(data);
         }
       });
