@@ -1302,12 +1302,32 @@
       });
     }
 
-    $('#modalRefreshCalendarBtn').addEventListener('click', async () => {
-      showToast('Google Naptár szinkronizálása...');
-      const res = await window.SalonService.triggerCalendarSync();
-      showToast(res.ok ? 'Naptár frissítve!' : 'Élő szinkron aktív (beállítás után azonnal frissít).');
-      $('#themeModal').classList.add('hidden');
-    });
+    let manualSyncBusy = false;
+    const runGuestCalendarRefresh = async (fromModal) => {
+      if (manualSyncBusy) return;
+      manualSyncBusy = true;
+      const badge = $('#syncStatusBadge');
+      if (badge) badge.textContent = '⏳ Frissítés...';
+      if (fromModal) showToast('Google Naptár szinkronizálása...');
+      try {
+        localStorage.setItem('forfex_last_cal_sync_v1', String(Date.now()));
+        const res = await window.SalonService.triggerCalendarSync();
+        if (badge) badge.textContent = res && res.ok ? '✅ Frissítve' : '🔄 Frissítés';
+        showToast(res && res.ok ? 'Időpontok frissítve!' : 'Élő szinkron aktív.');
+        if (fromModal) $('#themeModal').classList.add('hidden');
+      } finally {
+        setTimeout(() => {
+          manualSyncBusy = false;
+          if (badge) badge.textContent = '🔄 Frissítés';
+        }, 2500);
+      }
+    };
+
+    $('#modalRefreshCalendarBtn').addEventListener('click', () => runGuestCalendarRefresh(true));
+    const syncBadgeBtn = $('#syncStatusBadge');
+    if (syncBadgeBtn) {
+      syncBadgeBtn.addEventListener('click', () => runGuestCalendarRefresh(false));
+    }
 
     $('#closeDemoBanner').addEventListener('click', () => $('#demoBanner').classList.add('hidden'));
 
@@ -1728,24 +1748,33 @@
       setPushUI('iPhone-on a Főképernyő ikonból indítva működik');
     }
 
-    // Ha a vendég visszatér az appba, frissítsük a tokent szükség esetén (max 1x / 30 perc)
+    const triggerBackgroundCalendarSync = () => {
+      if (!window.SalonService.isAppsScriptConfigured()) return;
+      const lastSyncKey = 'forfex_last_cal_sync_v1';
+      const lastSync = Number(localStorage.getItem(lastSyncKey) || 0);
+      // 45 mp-es védelemmel frissítünk: a diff-only szerver 0 írással, ~1 mp alatt lefut!
+      if (Date.now() - lastSync > 45 * 1000) {
+        localStorage.setItem(lastSyncKey, String(Date.now()));
+        window.SalonService.triggerCalendarSync();
+      }
+    };
+
+    // Ha a vendég visszatér az appba, frissítsük a naptárat és szükség esetén a tokent is
     document.addEventListener('visibilitychange', () => {
-      if (document.visibilityState === 'visible' && typeof Notification !== 'undefined' && Notification.permission === 'granted') {
-        const lastTok = Number(sessionStorage.getItem('forfex_tok_sync_ts') || 0);
-        if (Date.now() - lastTok > 30 * 60 * 1000) {
-          sessionStorage.setItem('forfex_tok_sync_ts', String(Date.now()));
-          window.SalonService.syncPushTokenIfGranted('guest', state.guestId);
+      if (document.visibilityState === 'visible') {
+        triggerBackgroundCalendarSync();
+        if (typeof Notification !== 'undefined' && Notification.permission === 'granted') {
+          const lastTok = Number(sessionStorage.getItem('forfex_tok_sync_ts') || 0);
+          if (Date.now() - lastTok > 30 * 60 * 1000) {
+            sessionStorage.setItem('forfex_tok_sync_ts', String(Date.now()));
+            window.SalonService.syncPushTokenIfGranted('guest', state.guestId);
+          }
         }
       }
     });
 
-    // Háttérben frissítsük a naptárat legfeljebb 10 percenként (gyorsabb indulás!)
-    const lastSyncKey = 'forfex_last_cal_sync_v1';
-    const lastSync = Number(localStorage.getItem(lastSyncKey) || 0);
-    if (window.SalonService.isAppsScriptConfigured() && Date.now() - lastSync > 10 * 60 * 1000) {
-      localStorage.setItem(lastSyncKey, String(Date.now()));
-      window.SalonService.triggerCalendarSync();
-    }
+    // Induláskor is gyors háttér-szinkron
+    triggerBackgroundCalendarSync();
   }
 
   // ---------------- INDÍTÁS ----------------
