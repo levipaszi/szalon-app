@@ -339,6 +339,31 @@
     return doClaim();
   }
 
+  async function signInAdminWithPassword(password) {
+    if (demoMode || !auth) return { ok: true, email: getConfiguredAdminEmail() };
+    const cleanPass = String(password || '');
+    if (cleanPass.length < 6) {
+      return { ok: false, reason: 'Add meg az Admin jelszót (min. 6 karakter)!' };
+    }
+    try {
+      const cred = await auth.signInWithEmailAndPassword(getConfiguredAdminEmail(), cleanPass);
+      const email = String((cred && cred.user && cred.user.email) || '').trim().toLowerCase();
+      return { ok: true, email };
+    } catch (err) {
+      const code = (err && err.code) || '';
+      if (code === 'auth/invalid-credential' || code === 'auth/wrong-password' || code === 'auth/user-not-found') {
+        return { ok: false, reason: 'Hibás jelszó, vagy még nem hoztad létre a levi.paszi@gmail.com felhasználót a Firebase Authentication → Users fülön!' };
+      }
+      if (code === 'auth/operation-not-allowed' || code === 'auth/admin-restricted-operation') {
+        return { ok: false, reason: 'Az Email/Password belépés még nincs bekapcsolva a Firebase Authentication → Sign-in method fülön!' };
+      }
+      if (code === 'auth/too-many-requests') {
+        return { ok: false, reason: 'Túl sok próbálkozás – várj 1-2 percet és próbáld újra!' };
+      }
+      return { ok: false, reason: String((err && err.message) || err) };
+    }
+  }
+
   async function signInAdminWithGoogle() {
     if (demoMode || !auth) return { ok: true, email: getConfiguredAdminEmail() };
     const provider = new firebase.auth.GoogleAuthProvider();
@@ -363,27 +388,25 @@
         code === 'auth/popup-blocked' ||
         code === 'auth/operation-not-supported-in-this-environment'
       ) {
-        try {
-          await auth.signInWithRedirect(provider);
-          return { ok: false, redirecting: true };
-        } catch (redirErr) {
-          return { ok: false, reason: String((redirErr && redirErr.message) || redirErr) };
-        }
+        return {
+          ok: false,
+          reason: 'Mobil app módban a felugró Google ablakot a rendszer blokkolja – használd a fenti Admin jelszavas belépést (100%-ban működik telefonon is)!'
+        };
       }
       if (code === 'auth/operation-not-allowed' || code === 'auth/admin-restricted-operation') {
         return {
           ok: false,
-          reason: 'A Google bejelentkezés még nincs bekapcsolva a Firebase Console-ban (Authentication → Sign-in method → Google).'
+          reason: 'A Google bejelentkezés még nincs bekapcsolva a Firebase Console-ban.'
         };
       }
       if (code === 'auth/unauthorized-domain') {
         return {
           ok: false,
-          reason: 'A domain (levipaszi.github.io) még nincs hozzáadva a Firebase Authentication → Settings → Authorized domains listához!'
+          reason: 'A domain (levipaszi.github.io) még nincs hozzáadva az Authorized domains listához!'
         };
       }
       if (code === 'auth/popup-closed-by-user') {
-        return { ok: false, reason: 'Bezártad a Google bejelentkezési ablakot – próbáld újra!' };
+        return { ok: false, reason: 'Bezártad a Google ablakot – próbáld újra, vagy használd a fenti jelszavas belépést!' };
       }
       return { ok: false, reason: String((err && err.message) || err) };
     }
@@ -1396,6 +1419,7 @@
     claimGuestSession,
     isCurrentUserAdmin,
     getAuthEmail,
+    signInAdminWithPassword,
     signInAdminWithGoogle,
     signOutAuth,
     hashPin,

@@ -2371,28 +2371,55 @@
     if (!demoMode && !window.SalonService.isCurrentUserAdmin()) {
       $('#pinOverlay').classList.add('hidden');
       const authOverlay = $('#adminGoogleAuthOverlay');
-      const authBtn = $('#adminGoogleSignInBtn');
+      const emailBtn = $('#adminEmailSignInBtn');
+      const passInp = $('#adminAuthPasswordInput');
+      const googleBtn = $('#adminGoogleSignInBtn');
       const authStatus = $('#adminGoogleAuthStatus');
       authOverlay.classList.remove('hidden');
 
-      authBtn.addEventListener('click', async () => {
-        authBtn.disabled = true;
-        authBtn.textContent = 'Bejelentkezés...';
+      const handleEmailLogin = async () => {
+        const pw = (passInp && passInp.value) || '';
+        emailBtn.disabled = true;
+        emailBtn.textContent = 'Bejelentkezés...';
         authStatus.textContent = '';
-        const res = await window.SalonService.signInAdminWithGoogle();
+        const res = await window.SalonService.signInAdminWithPassword(pw);
         if (res && res.ok) {
+          if (passInp) passInp.value = '';
           authOverlay.classList.add('hidden');
           await proceedToAdminPinAndApp();
-        } else if (res && res.redirecting) {
-          authStatus.style.color = 'var(--text-muted)';
-          authStatus.textContent = 'Átirányítás a Google bejelentkezéshez...';
         } else {
-          authBtn.disabled = false;
-          authBtn.textContent = '🔑 Belépés Google-fiókkal';
+          emailBtn.disabled = false;
+          emailBtn.textContent = '🔑 Bejelentkezés Adminként';
           authStatus.style.color = '#EF4444';
           authStatus.textContent = (res && res.reason) || 'Sikertelen bejelentkezés.';
         }
-      });
+      };
+
+      if (emailBtn) emailBtn.addEventListener('click', handleEmailLogin);
+      if (passInp) {
+        passInp.addEventListener('keydown', (e) => {
+          if (e.key === 'Enter') {
+            e.preventDefault();
+            handleEmailLogin();
+          }
+        });
+      }
+
+      if (googleBtn) {
+        googleBtn.addEventListener('click', async () => {
+          googleBtn.disabled = true;
+          authStatus.textContent = '';
+          const res = await window.SalonService.signInAdminWithGoogle();
+          if (res && res.ok) {
+            authOverlay.classList.add('hidden');
+            await proceedToAdminPinAndApp();
+          } else {
+            googleBtn.disabled = false;
+            authStatus.style.color = '#EF4444';
+            authStatus.textContent = (res && res.reason) || 'Sikertelen Google bejelentkezés.';
+          }
+        });
+      }
     } else {
       await proceedToAdminPinAndApp();
     }
