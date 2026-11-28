@@ -683,7 +683,7 @@
     if (!el) return;
 
     const waiting = state.guests
-      .filter((g) => g.flashSubscribed || g.urgentEarlier)
+      .filter((g) => g.flashSubscribed === true)
       .sort((a, b) => {
         if (!!a.urgentEarlier !== !!b.urgentEarlier) return a.urgentEarlier ? -1 : 1;
         return (a.name || '').localeCompare(b.name || '', 'hu');
@@ -712,7 +712,10 @@
                     ${prefLabel(g.flashPreference)} · ⏱ ${Number(g.serviceDuration) || 60} perc · ${tokenCount > 0 ? '🔔 Push aktív' : '🔕 Nincs push'}
                   </div>
                 </div>
-                <button class="btn btn-sm btn-secondary" type="button" data-waitlist-chat="${g.id}" title="Üzenet írása">💬</button>
+                <div class="row-gap" style="flex-shrink:0;">
+                  <button class="btn btn-sm btn-secondary" type="button" data-waitlist-chat="${g.id}" title="Üzenet írása">💬</button>
+                  <button class="btn btn-sm btn-ghost" type="button" data-waitlist-remove="${g.id}" data-waitlist-name="${esc(g.name)}" title="Levétel a várólistáról">✕</button>
+                </div>
               </div>`;
           })
           .join('');
@@ -724,12 +727,22 @@
           <span class="badge badge-accent">${waiting.length} fő</span>
         </div>
         <h2 class="card-title">Feliratkozott vendégek (várólista)</h2>
-        <p class="small muted mt-1">Akik bekapcsolták a Villám-riasztást az appjukban – a sürgősek elöl jelennek meg.</p>
+        <p class="small muted mt-1">Csak azok látszanak itt, akiknél jelenleg aktív a Villám-riasztás (a sürgősek elöl). A ✕ gombbal bármikor leveheted őket.</p>
         <div class="mt-2">${rowsHtml}</div>
       </div>`;
 
     $$('[data-waitlist-chat]').forEach((btn) => {
       btn.addEventListener('click', () => openAdminChat(btn.dataset.waitlistChat));
+    });
+
+    $$('[data-waitlist-remove]').forEach((btn) => {
+      btn.addEventListener('click', async () => {
+        const gid = btn.dataset.waitlistRemove;
+        const gname = btn.dataset.waitlistName || 'a vendéget';
+        if (!window.confirm(`Biztosan leveszed ${gname} nevét a Villám várólistáról?`)) return;
+        await window.SalonService.updateGuest(gid, { flashSubscribed: false, urgentEarlier: false });
+        showToast(`${gname} levéve a Villám várólistáról.`);
+      });
     });
   }
 

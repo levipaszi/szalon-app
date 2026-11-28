@@ -1452,8 +1452,10 @@
 
     // VIP Villám beállítások
     $('#flashSubToggle').addEventListener('change', async (e) => {
-      await window.SalonService.updateGuest(state.guestId, { flashSubscribed: e.target.checked });
-      showToast(e.target.checked ? 'Feliratkoztál a VIP Villám-időpontokra!' : 'Villám-riasztások kikapcsolva.');
+      const enabled = e.target.checked;
+      const patch = enabled ? { flashSubscribed: true } : { flashSubscribed: false, urgentEarlier: false };
+      await window.SalonService.updateGuest(state.guestId, patch);
+      showToast(enabled ? 'Feliratkoztál a VIP Villám-időpontokra!' : 'Villám-riasztások kikapcsolva.');
     });
 
     $$('#flashPrefChips .chip').forEach((chip) => {
