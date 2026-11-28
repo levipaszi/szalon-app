@@ -7,7 +7,7 @@
 importScripts('https://www.gstatic.com/firebasejs/10.14.1/firebase-app-compat.js');
 importScripts('https://www.gstatic.com/firebasejs/10.14.1/firebase-messaging-compat.js');
 
-const CACHE_NAME = 'forfex-vip-v2.4.1';
+const CACHE_NAME = 'forfex-vip-v2.4.2';
 const APP_SHELL = [
   './',
   './index.html',
@@ -127,7 +127,7 @@ self.addEventListener('fetch', (event) => {
   // CSS/JS/Ikonok -> Stale-While-Revalidate (2ms-os azonnali betöltés mobilon!)
   if (isHtml) {
     event.respondWith(
-      fetch(event.request)
+      fetch(event.request, { cache: 'no-cache' })
         .then((res) => {
           if (res && res.status === 200 && url.origin === self.location.origin) {
             const clone = res.clone();
