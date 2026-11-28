@@ -347,6 +347,7 @@
 
     const { lastPast, nextAppt, allFuture } = getNextAndPastAppointments();
     renderGuestReminderActionBox(allFuture);
+    renderSeasonalGreeting();
     renderPriceChangeNotice();
     renderHairHealth(lastPast);
 
@@ -1240,6 +1241,61 @@
     };
   }
 
+  function renderSeasonalGreeting() {
+    const box = $('#seasonalGreetingBox');
+    if (!box || !state.guest) return;
+
+    const now = new Date();
+    const y = now.getFullYear();
+    const m = now.getMonth() + 1; // 1-12
+    const d = now.getDate();
+
+    let cfg = null;
+    if (m === 12 && d >= 24 && d <= 26) {
+      cfg = {
+        key: `forfex_greeting_dismissed_xmas_${y}`,
+        eyebrow: '🎄 Ünnepi jókívánság',
+        title: 'Kellemes karácsonyi ünnepeket!',
+        body: 'Békés, szeretetteljes karácsonyi ünnepeket kívánok! Köszönöm az egész éves bizalmadat – pihenj sokat, és hamarosan találkozunk a szalonban! ✨',
+        btn: 'Köszönöm! ✨'
+      };
+    } else if (m === 1 && d >= 1 && d <= 2) {
+      cfg = {
+        key: `forfex_greeting_dismissed_newyear_${y}`,
+        eyebrow: '🥂 Boldog új évet!',
+        title: `Boldog, sikerekben gazdag ${y}. évet!`,
+        body: `Boldog, sikerekben és örömökben gazdag új évet kívánok! Köszönöm, hogy velem tartasz ${y}-ben is – várlak szeretettel a szalonban! ✨`,
+        btn: 'Köszönöm! 🥂'
+      };
+    }
+
+    if (!cfg || localStorage.getItem(cfg.key) === '1') {
+      box.classList.add('hidden');
+      box.innerHTML = '';
+      return;
+    }
+
+    box.classList.remove('hidden');
+    box.innerHTML = `
+      <div class="card card-accent" style="border-width:1.5px;border-color:var(--accent);">
+        <div class="card-eyebrow">${cfg.eyebrow}</div>
+        <h2 class="card-title mt-1">${esc(cfg.title)}</h2>
+        <p class="small mt-1" style="line-height:1.55;">${esc(cfg.body)}</p>
+        <button class="btn btn-secondary btn-sm mt-2" id="dismissSeasonalGreetingBtn" type="button">
+          ${cfg.btn}
+        </button>
+      </div>
+    `;
+    const btn = $('#dismissSeasonalGreetingBtn');
+    if (btn) {
+      btn.addEventListener('click', () => {
+        localStorage.setItem(cfg.key, '1');
+        box.classList.add('hidden');
+        box.innerHTML = '';
+      });
+    }
+  }
+
   function renderPriceChangeNotice() {
     const box = $('#priceChangeNoticeBox');
     if (!box || !state.guest) return;
@@ -1249,6 +1305,18 @@
       box.classList.add('hidden');
       box.innerHTML = '';
       return;
+    }
+
+    // Ha az új árak január 1-jétől lépnek életbe, jan. 1–2-án CSAK az újévi köszöntő jelenjen meg,
+    // a finom ártájékoztató pedig elegánsan január 3-ától (első belépéskor)!
+    const parsedEff = parseHuEffectiveDate(eff.activeEffectiveDate);
+    if (parsedEff && parsedEff.date.getMonth() === 0 && parsedEff.date.getDate() === 1) {
+      const showAfter = new Date(parsedEff.date.getFullYear(), 0, 3, 0, 0, 0, 0);
+      if (Date.now() < showAfter.getTime()) {
+        box.classList.add('hidden');
+        box.innerHTML = '';
+        return;
+      }
     }
 
     const storageKey = `forfex_price_notice_seen_${eff.activeEffectiveKey}`;
@@ -1262,7 +1330,7 @@
       return;
     }
 
-    // Első belépés a dátum (pl. 2027. 01. 01.) után -> megmutatjuk most, és azonnal elmentjük,
+    // Első belépés az ünnepek után (pl. jan. 3-tól) -> megmutatjuk egyszer, és azonnal elmentjük,
     // hogy a következő belépéskor már ne jelenjen meg újra!
     if (state.activePriceNoticeKey !== eff.activeEffectiveKey) {
       state.activePriceNoticeKey = eff.activeEffectiveKey;
@@ -1272,20 +1340,21 @@
       }
     }
 
+    const effYear = parsedEff ? parsedEff.date.getFullYear() : new Date().getFullYear();
     box.classList.remove('hidden');
     box.innerHTML = `
       <div class="card card-accent" style="border-width:1.5px;border-color:var(--accent);">
         <div class="row-between">
-          <span class="card-eyebrow">📢 Árváltozás tájékoztató</span>
+          <span class="card-eyebrow">✨ Új év, frissített árlista</span>
           <span class="badge badge-accent">${esc(eff.activeEffectiveDate)}-től</span>
         </div>
-        <h2 class="card-title mt-1">Az árak megváltoztak</h2>
-        <p class="muted small mt-1">
-          Tájékoztatlak, hogy <strong>${esc(eff.activeEffectiveDate)}</strong>-től az új szalonárlista lépett életbe. A frissített árakat bármikor megtekintheted az Árlista fülön.
+        <h2 class="card-title mt-1">Frissült a szalonárlista</h2>
+        <p class="muted small mt-1" style="line-height:1.5;">
+          Köszönöm a bizalmadat ${effYear}-ben is! <strong>${esc(eff.activeEffectiveDate)}</strong>-től az új szalonárlista érvényes – egy koppintással át tudod nézni a részleteket.
         </p>
         <div class="row-gap mt-2">
           <button class="btn btn-primary btn-sm" id="priceNoticeOpenPricingBtn" type="button" style="flex:1;">
-            📋 Megnézem az új árakat
+            📋 Árlista megtekintése
           </button>
           <button class="btn btn-secondary btn-sm" id="priceNoticeDismissBtn" type="button">
             Rendben
