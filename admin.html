@@ -16,7 +16,7 @@
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
   <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=Space+Grotesk:wght@500;600;700&display=swap" rel="stylesheet" />
-  <link rel="stylesheet" href="./css/styles.css?v=19" />
+  <link rel="stylesheet" href="./css/styles.css?v=20" />
 </head>
 <body>
   <!-- Fejléc -->
@@ -120,24 +120,41 @@
       <div id="adminFlashSlotsList"></div>
     </section>
 
-    <!-- ==================== 3. VENDÉGEK & ÜZENETEK ==================== -->
-    <section id="admin-tab-guests" class="tab-section" aria-label="Vendégek és Üzenetek">
+    <!-- ==================== 3. ÜZENETEK (KÜLÖN FÜL) ==================== -->
+    <section id="admin-tab-messages" class="tab-section" aria-label="Üzenetek">
       <div class="section-heading">
-        <h1>Üzenetek &amp; Vendégek</h1>
-        <p>Beérkező üzenetek, új beszélgetés indítása és vendégek párosítása.</p>
+        <h1>Üzenetek</h1>
+        <p>Beérkező vendégüzenetek és új beszélgetés indítása.</p>
       </div>
 
-      <!-- Élő vendég- és üzenetkereső + azonnali találati lista -->
-      <div class="row-gap" style="margin-bottom:10px;">
-        <input class="input" type="search" id="adminGuestSearchInput" style="flex:1;" placeholder="🔍 Írj be egy nevet vagy szót az üzenetekből..." autocomplete="off" />
-        <button class="icon-btn hidden" id="adminGuestSearchClear" type="button" aria-label="Keresés törlése">✕</button>
+      <!-- Külön üzenetkereső sáv -->
+      <div class="row-gap" style="margin-bottom:12px;">
+        <input class="input" type="search" id="adminMsgSearchInput" style="flex:1;" placeholder="🔍 Keresés üzenetekben vagy vendégnévre..." autocomplete="off" />
+        <button class="icon-btn hidden" id="adminMsgSearchClear" type="button" aria-label="Keresés törlése">✕</button>
       </div>
-      <div id="adminGuestSearchResults" class="hidden" style="margin-bottom:14px;"></div>
+      <div id="adminMsgSearchResults" class="hidden" style="margin-bottom:14px;"></div>
 
       <div id="adminMessagesInbox"></div>
-      <div id="adminFamilyGroups"></div>
+    </section>
+
+    <!-- ==================== 4. VENDÉGEK (KÜLÖN FÜL) ==================== -->
+    <section id="admin-tab-guests" class="tab-section" aria-label="Vendégek">
+      <div class="section-heading">
+        <h1>Vendégek</h1>
+        <p>Párosítási kérések, vendégek időpontjai és családi összevonás.</p>
+      </div>
+
+      <!-- Párosítási kérések MINDIG a Vendégek fül tetején! -->
       <div id="adminPendingGuests"></div>
+
+      <!-- Külön vendégkereső sáv -->
+      <div class="row-gap" style="margin-bottom:12px;">
+        <input class="input" type="search" id="adminGuestSearchInput" style="flex:1;" placeholder="🔍 Vendég keresése név vagy naptár kulcsszó alapján..." autocomplete="off" />
+        <button class="icon-btn hidden" id="adminGuestSearchClear" type="button" aria-label="Keresés törlése">✕</button>
+      </div>
+
       <div id="adminAllGuests"></div>
+      <div id="adminFamilyGroups"></div>
     </section>
 
     <!-- ==================== 4. ÁRLISTA & BEÁLLÍTÁSOK ==================== -->
@@ -299,9 +316,9 @@
     </section>
   </main>
 
-  <!-- Fix 4 füles alsó navigációs sáv (Admin) -->
+  <!-- Fix 5 füles alsó navigációs sáv (Admin) -->
   <nav class="bottom-nav" aria-label="Admin navigáció">
-    <div class="bottom-nav-inner">
+    <div class="bottom-nav-inner nav-5">
       <button class="nav-item active" type="button" data-admin-tab="calendar">
         <svg viewBox="0 0 24 24"><rect x="3" y="4" width="18" height="17" rx="2"/><path d="M8 2v4M16 2v4M3 10h18"/></svg>
         <span>Naptár</span>
@@ -309,8 +326,13 @@
       </button>
       <button class="nav-item" type="button" data-admin-tab="flashsos">
         <svg viewBox="0 0 24 24"><path d="M13 2 4 14h7l-1 8 9-12h-7z"/></svg>
-        <span>Villám &amp; SOS</span>
+        <span>Villám</span>
         <span class="nav-badge hidden" id="adminSosNavBadge"></span>
+      </button>
+      <button class="nav-item" type="button" data-admin-tab="messages">
+        <svg viewBox="0 0 24 24"><path d="M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z"/></svg>
+        <span>Üzenetek</span>
+        <span class="nav-badge hidden" id="adminMsgNavBadge"></span>
       </button>
       <button class="nav-item" type="button" data-admin-tab="guests">
         <svg viewBox="0 0 24 24"><circle cx="9" cy="8" r="4"/><path d="M2 20c0-3.5 3-6 7-6s7 2.5 7 6"/><path d="M17 11a3 3 0 1 0 0-6M22 20c0-2.5-1.8-4.5-4.2-5.2"/></svg>
@@ -319,7 +341,7 @@
       </button>
       <button class="nav-item" type="button" data-admin-tab="settings">
         <svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.6 1.6 0 0 0 .3 1.8l.1.1a2 2 0 1 1-2.8 2.8l-.1-.1a1.6 1.6 0 0 0-1.8-.3 1.6 1.6 0 0 0-1 1.5V21a2 2 0 1 1-4 0v-.1a1.6 1.6 0 0 0-1-1.5 1.6 1.6 0 0 0-1.8.3l-.1.1a2 2 0 1 1-2.8-2.8l.1-.1a1.6 1.6 0 0 0 .3-1.8 1.6 1.6 0 0 0-1.5-1H3a2 2 0 1 1 0-4h.1a1.6 1.6 0 0 0 1.5-1 1.6 1.6 0 0 0-.3-1.8l-.1-.1a2 2 0 1 1 2.8-2.8l.1.1a1.6 1.6 0 0 0 1.8.3h.1a1.6 1.6 0 0 0 1-1.5V3a2 2 0 1 1 4 0v.1a1.6 1.6 0 0 0 1 1.5 1.6 1.6 0 0 0 1.8-.3l.1-.1a2 2 0 1 1 2.8 2.8l-.1.1a1.6 1.6 0 0 0-.3 1.8v.1a1.6 1.6 0 0 0 1.5 1H21a2 2 0 1 1 0 4h-.1a1.6 1.6 0 0 0-1.5 1z"/></svg>
-        <span>Beállítások</span>
+        <span>Beállítás</span>
       </button>
     </div>
   </nav>
@@ -400,10 +422,10 @@
   <script src="https://www.gstatic.com/firebasejs/10.14.1/firebase-app-compat.js"></script>
   <script src="https://www.gstatic.com/firebasejs/10.14.1/firebase-firestore-compat.js"></script>
   <script src="https://www.gstatic.com/firebasejs/10.14.1/firebase-messaging-compat.js"></script>
-  <script src="./js/config.js?v=26"></script>
-  <script src="./js/firebase-service.js?v=26"></script>
-  <script src="./js/pwa-ux.js?v=26"></script>
-  <script src="./js/qrcode-gen.js?v=26"></script>
-  <script src="./js/admin.js?v=26"></script>
+  <script src="./js/config.js?v=27"></script>
+  <script src="./js/firebase-service.js?v=27"></script>
+  <script src="./js/pwa-ux.js?v=27"></script>
+  <script src="./js/qrcode-gen.js?v=27"></script>
+  <script src="./js/admin.js?v=27"></script>
 </body>
 </html>

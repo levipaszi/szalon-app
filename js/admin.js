@@ -23,6 +23,7 @@
     pricingEditTab: 'current',
     reminderTarget: null,
     activeChatGuestId: null,
+    msgSearchQuery: '',
     guestSearchQuery: '',
     familySearchQuery: '',
     selectedFamilyIds: new Set(),
@@ -683,7 +684,7 @@
       .trim();
   }
 
-  function guestMatchesSearch(g, qNorm) {
+  function guestMatchesMessageSearch(g, qNorm) {
     if (!qNorm) return true;
     if (normSearch(g.name).includes(qNorm)) return true;
     if (normSearch(g.calendarKeyword).includes(qNorm)) return true;
@@ -694,19 +695,26 @@
     return false;
   }
 
+  function guestMatchesProfileSearch(g, qNorm) {
+    if (!qNorm) return true;
+    if (normSearch(g.name).includes(qNorm)) return true;
+    if (normSearch(g.calendarKeyword).includes(qNorm)) return true;
+    return false;
+  }
+
   function renderMessagesInbox() {
     const inboxEl = $('#adminMessagesInbox');
     if (!inboxEl) return;
 
-    const qNorm = normSearch(state.guestSearchQuery);
-    const matchingGuests = state.guests.filter((g) => guestMatchesSearch(g, qNorm));
+    const qNorm = normSearch(state.msgSearchQuery);
+    const matchingGuests = state.guests.filter((g) => guestMatchesMessageSearch(g, qNorm));
 
     const sortedAll = matchingGuests.slice().sort((a, b) => (a.name || '').localeCompare(b.name || '', 'hu'));
     const allWithChats = state.guests.filter(
       (g) => (Array.isArray(g.chatMessages) && g.chatMessages.length > 0) || Number(g.unreadForAdmin) > 0
     );
     const withChats = allWithChats
-      .filter((g) => guestMatchesSearch(g, qNorm))
+      .filter((g) => guestMatchesMessageSearch(g, qNorm))
       .sort((a, b) => {
         const ua = Number(a.unreadForAdmin) || 0;
         const ub = Number(b.unreadForAdmin) || 0;
@@ -790,28 +798,28 @@
     });
   }
 
-  function renderSearchQuickResults() {
-    const resEl = $('#adminGuestSearchResults');
+  function renderMsgSearchQuickResults() {
+    const resEl = $('#adminMsgSearchResults');
     if (!resEl) return;
-    const qNorm = normSearch(state.guestSearchQuery);
+    const qNorm = normSearch(state.msgSearchQuery);
     if (!qNorm) {
       resEl.classList.add('hidden');
       resEl.innerHTML = '';
       return;
     }
     const matches = state.guests
-      .filter((g) => guestMatchesSearch(g, qNorm))
+      .filter((g) => guestMatchesMessageSearch(g, qNorm))
       .sort((a, b) => (a.name || '').localeCompare(b.name || '', 'hu'));
 
     resEl.classList.remove('hidden');
     if (!matches.length) {
-      resEl.innerHTML = `<div class="card" style="padding:14px;"><p class="small muted">Nincs találat erre: „${esc(state.guestSearchQuery)}”</p></div>`;
+      resEl.innerHTML = `<div class="card" style="padding:14px;"><p class="small muted">Nincs találat erre: „${esc(state.msgSearchQuery)}”</p></div>`;
       return;
     }
 
     resEl.innerHTML = `
       <div class="card card-accent" style="padding:14px;">
-        <div class="card-eyebrow">Keresési találatok (${matches.length})</div>
+        <div class="card-eyebrow">Gyors találatok (${matches.length})</div>
         ${matches
           .map((g) => {
             const unread = Number(g.unreadForAdmin) || 0;
@@ -1015,13 +1023,14 @@
   }
 
   function renderGuests() {
-    renderSearchQuickResults();
+    renderMsgSearchQuickResults();
     renderMessagesInbox();
     renderFamilyGroups();
     const qNorm = normSearch(state.guestSearchQuery);
-    const pending = state.guests.filter((g) => !g.paired && guestMatchesSearch(g, qNorm));
+    // Párosítási kérések MINDIG láthatóak maradnak a Vendégek fül legfelső részén!
+    const pending = state.guests.filter((g) => !g.paired);
     const paired = state.guests
-      .filter((g) => g.paired && guestMatchesSearch(g, qNorm))
+      .filter((g) => g.paired && guestMatchesProfileSearch(g, qNorm))
       .sort((a, b) => a.name.localeCompare(b.name, 'hu'));
     renderAdminUrgentAlerts();
 
@@ -1068,7 +1077,7 @@
         <h2 class="card-title">Vendégbeállítások &amp; Időpontjaik</h2>
         ${
           !paired.length
-            ? '<p class="muted small mt-1">Még nincs párosított vendég.</p>'
+            ? `<p class="muted small mt-1">${qNorm ? 'Nincs a keresésnek megfelelő vendég.' : 'Még nincs párosított vendég.'}</p>`
             : paired
                 .map((g) => {
                   const gAppts = (apptsByGuest[g.id] || []).slice().sort((a, b) => new Date(a.startIso) - new Date(b.startIso));
@@ -1469,11 +1478,33 @@
       });
     });
 
-    // Fejléc Üzenetek gomb + Vendég keresősáv
+    // Fejléc Üzenetek gomb -> külön Üzenetek fül
     $('#adminHeaderChatBtn').addEventListener('click', () => {
-      switchAdminTab('guests');
+      switchAdminTab('messages');
     });
 
+    // Külön Üzenetek keresősáv
+    const msgSearchInp = $('#adminMsgSearchInput');
+    const msgSearchClr = $('#adminMsgSearchClear');
+    if (msgSearchInp) {
+      msgSearchInp.addEventListener('input', () => {
+        state.msgSearchQuery = msgSearchInp.value || '';
+        if (msgSearchClr) msgSearchClr.classList.toggle('hidden', !state.msgSearchQuery.trim());
+        renderMsgSearchQuickResults();
+        renderMessagesInbox();
+      });
+    }
+    if (msgSearchClr) {
+      msgSearchClr.addEventListener('click', () => {
+        state.msgSearchQuery = '';
+        if (msgSearchInp) msgSearchInp.value = '';
+        msgSearchClr.classList.add('hidden');
+        renderMsgSearchQuickResults();
+        renderMessagesInbox();
+      });
+    }
+
+    // Külön Vendégek keresősáv
     const searchInp = $('#adminGuestSearchInput');
     const searchClr = $('#adminGuestSearchClear');
     if (searchInp) {
@@ -1876,7 +1907,8 @@
     window.PwaUX.renderUrgentStack('adminUrgentStack', alerts);
     window.PwaUX.setNavBadge('adminCalNavBadge', lateToday.length, lateToday.length > 0);
     window.PwaUX.setNavBadge('adminSosNavBadge', pendingSos.length + flashApplicantsCount, pendingSos.length > 0 || flashApplicantsCount > 0);
-    window.PwaUX.setNavBadge('adminGuestNavBadge', pendingGuests.length + totalUnreadMsgs, totalUnreadMsgs > 0);
+    window.PwaUX.setNavBadge('adminMsgNavBadge', totalUnreadMsgs, totalUnreadMsgs > 0);
+    window.PwaUX.setNavBadge('adminGuestNavBadge', pendingGuests.length, false);
   }
 
   function updateAdminPushStatusUI(text) {

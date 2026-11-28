@@ -1034,6 +1034,20 @@ a {
   grid-template-columns: repeat(4, 1fr);
 }
 
+.bottom-nav-inner.nav-5 {
+  grid-template-columns: repeat(5, 1fr);
+}
+
+.bottom-nav-inner.nav-5 .nav-item {
+  font-size: 0.66rem;
+  padding: 6px 2px;
+}
+
+.bottom-nav-inner.nav-5 .nav-item svg {
+  width: 22px;
+  height: 22px;
+}
+
 .nav-item {
   position: relative;
   display: flex;
