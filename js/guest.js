@@ -14,6 +14,8 @@
     appointments: [],
     pricing: window.APP_CONFIG.DEFAULT_PRICING,
     pricingTab: 'current',
+    activePriceNoticeKey: '',
+    priceNoticeDismissedInSession: false,
     contact: {
       phoneRaw: window.APP_CONFIG.SOS_PHONE_RAW,
       phoneDisplay: window.APP_CONFIG.SOS_PHONE_DISPLAY,
@@ -345,6 +347,7 @@
 
     const { lastPast, nextAppt, allFuture } = getNextAndPastAppointments();
     renderGuestReminderActionBox(allFuture);
+    renderPriceChangeNotice();
     renderHairHealth(lastPast);
 
     const nextContent = $('#nextApptContent');
@@ -1158,7 +1161,8 @@
     const sel = $('#sosServiceSelect');
     if (!sel) return;
     const prev = sel.value;
-    const categories = (state.pricing && state.pricing.current) || [];
+    const eff = getEffectivePricingState(state.pricing);
+    const categories = eff.activeList || [];
     const items = [];
     categories.forEach((cat) => {
       (cat.items || []).forEach((it) => items.push({ category: cat.category, name: it.name, price: Number(it.price) }));
@@ -1183,17 +1187,150 @@
     $('#sosCalculatedPrice').textContent = formatHuf(base * mult);
   }
 
-  // ---------------- ÁRLISTA ----------------
+  // ---------------- ÁRLISTA & AUTOMATIKUS ÁRVÁLTÁS (PL. 2027. 01. 01.) ----------------
+  function parseHuEffectiveDate(dateStr) {
+    const m = String(dateStr || '').match(/(\d{4})\D+(\d{1,2})\D+(\d{1,2})/);
+    if (!m) return null;
+    const y = Number(m[1]);
+    const mo = Number(m[2]);
+    const d = Number(m[3]);
+    if (!y || mo < 1 || mo > 12 || d < 1 || d > 31) return null;
+    return {
+      date: new Date(y, mo - 1, d, 0, 0, 0, 0),
+      key: `${y}-${String(mo).padStart(2, '0')}-${String(d).padStart(2, '0')}`
+    };
+  }
+
+  function getEffectivePricingState(pricingObj) {
+    const p = pricingObj || window.APP_CONFIG.DEFAULT_PRICING;
+    const now = new Date();
+    const curParsed = parseHuEffectiveDate(p.currentEffectiveDate);
+    const upParsed = parseHuEffectiveDate(p.upcomingEffectiveDate);
+    const hasUpcomingItems = Array.isArray(p.upcoming) && p.upcoming.length > 0;
+
+    // 2027. 01. 01.-től (vagy bármely jövőbeli hatálybalépési dátumtól) a Várható árlista automatikusan átveszi a helyét,
+    // és a régi, lejárt árak eltűnnek az oldalról!
+    const upcomingNowActive = Boolean(
+      hasUpcomingItems &&
+      upParsed &&
+      now.getTime() >= upParsed.date.getTime() &&
+      (!curParsed || upParsed.date.getTime() > curParsed.date.getTime())
+    );
+
+    if (upcomingNowActive) {
+      return {
+        upcomingNowActive: true,
+        hasFutureUpcoming: false,
+        activeList: p.upcoming,
+        activeEffectiveDate: p.upcomingEffectiveDate,
+        activeEffectiveKey: upParsed.key,
+        upcomingList: [],
+        upcomingEffectiveDate: ''
+      };
+    }
+
+    return {
+      upcomingNowActive: false,
+      hasFutureUpcoming: hasUpcomingItems,
+      activeList: p.current || [],
+      activeEffectiveDate: p.currentEffectiveDate || '',
+      activeEffectiveKey: curParsed ? curParsed.key : '',
+      upcomingList: p.upcoming || [],
+      upcomingEffectiveDate: p.upcomingEffectiveDate || ''
+    };
+  }
+
+  function renderPriceChangeNotice() {
+    const box = $('#priceChangeNoticeBox');
+    if (!box || !state.guest) return;
+
+    const eff = getEffectivePricingState(state.pricing);
+    if (!eff.upcomingNowActive || !eff.activeEffectiveKey || state.priceNoticeDismissedInSession) {
+      box.classList.add('hidden');
+      box.innerHTML = '';
+      return;
+    }
+
+    const storageKey = `forfex_price_notice_seen_${eff.activeEffectiveKey}`;
+    const alreadySeenBefore =
+      localStorage.getItem(storageKey) === '1' ||
+      state.guest.seenPriceNoticeDate === eff.activeEffectiveKey;
+
+    if (alreadySeenBefore && state.activePriceNoticeKey !== eff.activeEffectiveKey) {
+      box.classList.add('hidden');
+      box.innerHTML = '';
+      return;
+    }
+
+    // Első belépés a dátum (pl. 2027. 01. 01.) után -> megmutatjuk most, és azonnal elmentjük,
+    // hogy a következő belépéskor már ne jelenjen meg újra!
+    if (state.activePriceNoticeKey !== eff.activeEffectiveKey) {
+      state.activePriceNoticeKey = eff.activeEffectiveKey;
+      localStorage.setItem(storageKey, '1');
+      if (state.guestId && state.guest.seenPriceNoticeDate !== eff.activeEffectiveKey) {
+        window.SalonService.updateGuest(state.guestId, { seenPriceNoticeDate: eff.activeEffectiveKey }).catch(() => {});
+      }
+    }
+
+    box.classList.remove('hidden');
+    box.innerHTML = `
+      <div class="card card-accent" style="border-width:1.5px;border-color:var(--accent);">
+        <div class="row-between">
+          <span class="card-eyebrow">📢 Árváltozás tájékoztató</span>
+          <span class="badge badge-accent">${esc(eff.activeEffectiveDate)}-től</span>
+        </div>
+        <h2 class="card-title mt-1">Az árak megváltoztak</h2>
+        <p class="muted small mt-1">
+          Tájékoztatlak, hogy <strong>${esc(eff.activeEffectiveDate)}</strong>-től az új szalonárlista lépett életbe. A frissített árakat bármikor megtekintheted az Árlista fülön.
+        </p>
+        <div class="row-gap mt-2">
+          <button class="btn btn-primary btn-sm" id="priceNoticeOpenPricingBtn" type="button" style="flex:1;">
+            📋 Megnézem az új árakat
+          </button>
+          <button class="btn btn-secondary btn-sm" id="priceNoticeDismissBtn" type="button">
+            Rendben
+          </button>
+        </div>
+      </div>
+    `;
+
+    const dismiss = () => {
+      state.priceNoticeDismissedInSession = true;
+      box.classList.add('hidden');
+      box.innerHTML = '';
+    };
+    const openBtn = $('#priceNoticeOpenPricingBtn');
+    const disBtn = $('#priceNoticeDismissBtn');
+    if (openBtn) {
+      openBtn.addEventListener('click', () => {
+        dismiss();
+        switchTab('pricing');
+      });
+    }
+    if (disBtn) disBtn.addEventListener('click', dismiss);
+  }
+
   function renderPricing() {
     const p = state.pricing || window.APP_CONFIG.DEFAULT_PRICING;
+    const eff = getEffectivePricingState(p);
+
+    const tabBar = $('#pricingTabBar');
+    if (tabBar) {
+      tabBar.classList.toggle('hidden', !eff.hasFutureUpcoming);
+    }
+
+    if (!eff.hasFutureUpcoming) {
+      state.pricingTab = 'current';
+    }
+
     const isCurrent = state.pricingTab === 'current';
-    const list = isCurrent ? p.current || [] : p.upcoming || [];
-    const effDate = isCurrent ? p.currentEffectiveDate : p.upcomingEffectiveDate;
+    const list = isCurrent ? eff.activeList : eff.upcomingList;
+    const effDate = isCurrent ? eff.activeEffectiveDate : eff.upcomingEffectiveDate;
 
     $('#priceTabCurrent').classList.toggle('active', isCurrent);
     $('#priceTabUpcoming').classList.toggle('active', !isCurrent);
-    $('#priceTabUpcoming').textContent = p.upcomingEffectiveDate
-      ? `Várható (${p.upcomingEffectiveDate}-től)`
+    $('#priceTabUpcoming').textContent = eff.upcomingEffectiveDate
+      ? `Várható (${eff.upcomingEffectiveDate}-től)`
       : 'Várható árlista';
 
     const container = $('#pricingListContainer');
@@ -1783,6 +1920,7 @@
       state.pricing = pricing;
       renderPricing();
       populateSosServices();
+      renderPriceChangeNotice();
     });
 
     let flashLoaded = false;
