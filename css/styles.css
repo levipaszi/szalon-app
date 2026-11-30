@@ -1668,6 +1668,16 @@ a {
   flex: 1;
 }
 
+.chat-textarea {
+  min-height: 46px;
+  max-height: 120px;
+  resize: none;
+  overflow-y: auto;
+  line-height: 1.4;
+  font-family: inherit;
+  font-size: 16px;
+}
+
 .no-appt-cta {
   margin-top: 14px;
   padding: 14px;

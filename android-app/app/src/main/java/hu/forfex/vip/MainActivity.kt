@@ -11,6 +11,9 @@ import android.net.Uri
 import android.os.Build
 import android.os.Bundle
 import android.provider.Settings
+import android.text.InputType
+import android.view.inputmethod.EditorInfo
+import android.view.inputmethod.InputConnection
 import android.webkit.JavascriptInterface
 import android.webkit.ValueCallback
 import android.webkit.WebChromeClient
@@ -22,9 +25,26 @@ import android.widget.Toast
 import androidx.activity.OnBackPressedCallback
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.appcompat.app.AppCompatActivity
+import androidx.biometric.BiometricManager
+import androidx.biometric.BiometricPrompt
 import androidx.core.app.NotificationManagerCompat
 import androidx.core.content.ContextCompat
 import com.google.firebase.messaging.FirebaseMessaging
+
+class ForfexWebView(context: Context) : WebView(context) {
+    override fun onCreateInputConnection(outAttrs: EditorInfo): InputConnection? {
+        val ic = super.onCreateInputConnection(outAttrs) ?: return null
+        val isPassword = (outAttrs.inputType and InputType.TYPE_TEXT_VARIATION_PASSWORD) != 0 ||
+            (outAttrs.inputType and InputType.TYPE_TEXT_VARIATION_WEB_PASSWORD) != 0
+        val isText = (outAttrs.inputType and InputType.TYPE_MASK_CLASS) == InputType.TYPE_CLASS_TEXT
+        if (isText && !isPassword) {
+            // Samsung Keyboard ékezetes betűk (á, é, í, ó, ö, ő, ú, ü, ű) biztos működéséhez
+            // ne kényszerítsük ki a TYPE_TEXT_FLAG_NO_SUGGESTIONS tiltást!
+            outAttrs.inputType = outAttrs.inputType and InputType.TYPE_TEXT_FLAG_NO_SUGGESTIONS.inv()
+        }
+        return ic
+    }
+}
 
 class MainActivity : AppCompatActivity() {
 
@@ -70,7 +90,9 @@ class MainActivity : AppCompatActivity() {
         val prefs = getSharedPreferences(ForfexMessagingService.PREFS_NAME, Context.MODE_PRIVATE)
         cachedFcmToken = prefs.getString(ForfexMessagingService.KEY_FCM_TOKEN, "") ?: ""
 
-        webView = WebView(this)
+        webView = ForfexWebView(this)
+        webView.isFocusable = true
+        webView.isFocusableInTouchMode = true
         setContentView(webView)
 
         val settings = webView.settings
@@ -79,10 +101,11 @@ class MainActivity : AppCompatActivity() {
         settings.databaseEnabled = true
         settings.allowFileAccess = true
         settings.allowContentAccess = true
+        settings.defaultTextEncodingName = "UTF-8"
         settings.cacheMode = WebSettings.LOAD_DEFAULT
         settings.mediaPlaybackRequiresUserGesture = false
         settings.mixedContentMode = WebSettings.MIXED_CONTENT_NEVER_ALLOW
-        settings.userAgentString = settings.userAgentString + " ForfexNativeAndroid/1.0.0"
+        settings.userAgentString = settings.userAgentString + " ForfexNativeAndroid/" + BuildConfig.VERSION_NAME
 
         webView.addJavascriptInterface(ForfexJsBridge(), "ForfexNative")
 
@@ -93,7 +116,7 @@ class MainActivity : AppCompatActivity() {
                 if (url.startsWith("https://levipaszi.github.io/szalon-app/")) {
                     return false
                 }
-                // Telefonhívás, Messenger, Google Naptár stb. -> külső natív app!
+                // Telefonhívás, Messenger, Google Naptár, GitHub APK letöltés stb. -> külső natív app!
                 return try {
                     val intent = Intent(Intent.ACTION_VIEW, Uri.parse(url))
                     startActivity(intent)
@@ -238,6 +261,70 @@ class MainActivity : AppCompatActivity() {
         }
     }
 
+    private fun canUseBiometrics(): Boolean {
+        return try {
+            val bm = BiometricManager.from(this)
+            val authenticators = BiometricManager.Authenticators.BIOMETRIC_STRONG or
+                BiometricManager.Authenticators.BIOMETRIC_WEAK
+            bm.canAuthenticate(authenticators) == BiometricManager.BIOMETRIC_SUCCESS
+        } catch (_: Exception) {
+            false
+        }
+    }
+
+    private fun launchBiometricPrompt(title: String, subtitle: String) {
+        runOnUiThread {
+            try {
+                val executor = ContextCompat.getMainExecutor(this)
+                val callback = object : BiometricPrompt.AuthenticationCallback() {
+                    override fun onAuthenticationSucceeded(result: BiometricPrompt.AuthenticationResult) {
+                        super.onAuthenticationSucceeded(result)
+                        deliverBiometricResultToJs(true, "")
+                    }
+
+                    override fun onAuthenticationError(errorCode: Int, errString: CharSequence) {
+                        super.onAuthenticationError(errorCode, errString)
+                        deliverBiometricResultToJs(false, errString.toString())
+                    }
+
+                    override fun onAuthenticationFailed() {
+                        super.onAuthenticationFailed()
+                        // A rendszer automatikusan engedi az újrapróbálkozást
+                    }
+                }
+                val prompt = BiometricPrompt(this, executor, callback)
+                val info = BiometricPrompt.PromptInfo.Builder()
+                    .setTitle(title.ifBlank { "Forfex Admin belépés" })
+                    .setSubtitle(subtitle.ifBlank { "Használd az ujjlenyomatodat vagy arcfelismerésedet" })
+                    .setNegativeButtonText("PIN-kód használata")
+                    .setAllowedAuthenticators(
+                        BiometricManager.Authenticators.BIOMETRIC_STRONG or
+                            BiometricManager.Authenticators.BIOMETRIC_WEAK
+                    )
+                    .build()
+                prompt.authenticate(info)
+            } catch (e: Exception) {
+                deliverBiometricResultToJs(false, e.message ?: "Biometrikus hiba")
+            }
+        }
+    }
+
+    private fun deliverBiometricResultToJs(ok: Boolean, message: String) {
+        val escaped = message
+            .replace("\\", "\\\\")
+            .replace("'", "\\'")
+            .replace("\n", " ")
+            .replace("\r", " ")
+        runOnUiThread {
+            if (::webView.isInitialized) {
+                webView.evaluateJavascript(
+                    "if (typeof window.__forfexBiometricResult === 'function') { window.__forfexBiometricResult($ok, '$escaped'); }",
+                    null
+                )
+            }
+        }
+    }
+
     inner class ForfexJsBridge {
         @JavascriptInterface
         fun isNativeAndroid(): Boolean = true
@@ -257,6 +344,14 @@ class MainActivity : AppCompatActivity() {
             val mod = (Build.MODEL ?: "").trim()
             val cleanMan = man.replaceFirstChar { it.uppercase() }
             return if (mod.startsWith(man, ignoreCase = true)) mod else "$cleanMan $mod".trim()
+        }
+
+        @JavascriptInterface
+        fun isBiometricAvailable(): Boolean = canUseBiometrics()
+
+        @JavascriptInterface
+        fun authenticateBiometric(title: String, subtitle: String) {
+            launchBiometricPrompt(title, subtitle)
         }
 
         @JavascriptInterface

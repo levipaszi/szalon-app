@@ -141,7 +141,41 @@
     return out;
   }
 
+  function hasNativeBiometricBridge() {
+    return !!(
+      window.ForfexNative &&
+      typeof window.ForfexNative.isBiometricAvailable === 'function' &&
+      typeof window.ForfexNative.authenticateBiometric === 'function'
+    );
+  }
+
+  function runNativeBiometricPrompt(title, subtitle) {
+    return new Promise((resolve) => {
+      let settled = false;
+      const done = (ok, message) => {
+        if (settled) return;
+        settled = true;
+        window.__forfexBiometricResult = null;
+        resolve({ ok: !!ok, message: String(message || '') });
+      };
+      window.__forfexBiometricResult = (ok, msg) => done(ok, msg);
+      try {
+        window.ForfexNative.authenticateBiometric(String(title || 'Forfex Admin belépés'), String(subtitle || 'Használd az ujjlenyomatodat vagy arcfelismerésedet'));
+      } catch (err) {
+        done(false, String(err));
+      }
+      setTimeout(() => done(false, 'Időtúllépés'), 65000);
+    });
+  }
+
   async function isBiometricsSupported() {
+    if (hasNativeBiometricBridge()) {
+      try {
+        return !!window.ForfexNative.isBiometricAvailable();
+      } catch (_) {
+        return false;
+      }
+    }
     try {
       return !!(
         window.PublicKeyCredential &&
@@ -163,13 +197,15 @@
     const disableBtn = $('#disableBioBtn');
     if (!statusEl) return;
 
-    if (window.SalonService && window.SalonService.isNativeAndroidApp && window.SalonService.isNativeAndroidApp()) {
-      statusEl.textContent = 'Natív Android alkalmazásban a gyors 4–6 számjegyű Admin PIN-kóddal lépsz be.';
+    const isNative = !!(window.SalonService && window.SalonService.isNativeAndroidApp && window.SalonService.isNativeAndroidApp());
+    if (isNative && !hasNativeBiometricBridge()) {
+      statusEl.textContent = 'Frissítsd a Forfex Admin Android alkalmazást (v1.1.0), hogy ujjlenyomattal is be tudj lépni!';
       if (enableBtn) enableBtn.classList.add('hidden');
       if (disableBtn) disableBtn.classList.add('hidden');
       return;
     }
 
+    if (enableBtn) enableBtn.classList.remove('hidden');
     const supported = await isBiometricsSupported();
     if (!supported) {
       statusEl.textContent = 'Ezen az eszközön próbáld meg a gombbal — ha van beállított ujjlenyomat/Face ID, fel fogja ajánlani.';
@@ -197,6 +233,31 @@
 
   async function registerBiometrics() {
     const statusEl = $('#adminBioStatusText');
+
+    // Natív Android APK: közvetlen rendszer-ujjlenyomat / arcfelismerés (BiometricPrompt)
+    if (hasNativeBiometricBridge()) {
+      if (!window.ForfexNative.isBiometricAvailable()) {
+        const msg = 'Nincs beállított ujjlenyomat vagy arcfelismerés ezen a telefonon.';
+        if (statusEl) statusEl.textContent = msg;
+        showToast(msg);
+        return;
+      }
+      if (statusEl) statusEl.textContent = '⏳ Ujjlenyomat / arcfelismerés ellenőrzése...';
+      const res = await runNativeBiometricPrompt(
+        'Biometrikus belépés bekapcsolása',
+        'Igazold magad ujjlenyomattal vagy arcfelismeréssel'
+      );
+      if (res.ok) {
+        localStorage.setItem(BIO_CRED_KEY, 'native_android_bio_v1');
+        await updateBioSettingsUI();
+        showToast('Natív ujjlenyomat belépés sikeresen bekapcsolva! ✅');
+      } else {
+        if (statusEl) statusEl.textContent = res.message ? `Megszakítva: ${res.message}` : 'Biometrikus beállítás megszakítva.';
+        showToast('Biometrikus beállítás megszakítva.');
+      }
+      return;
+    }
+
     if (!window.PublicKeyCredential || !navigator.credentials || !navigator.credentials.create) {
       const msg = 'Ez a böngésző nem támogatja a WebAuthn biometriát.';
       if (statusEl) statusEl.textContent = msg;
@@ -277,7 +338,28 @@
 
   async function loginWithBiometrics(isAutoAttempt) {
     const saved = localStorage.getItem(BIO_CRED_KEY);
-    if (!saved || !navigator.credentials || !navigator.credentials.get) return false;
+    if (!saved) return false;
+
+    if (hasNativeBiometricBridge()) {
+      if (!window.ForfexNative.isBiometricAvailable()) return false;
+      const res = await runNativeBiometricPrompt(
+        'Forfex Admin belépés',
+        'Használd az ujjlenyomatodat vagy arcfelismerésedet'
+      );
+      if (res.ok) {
+        sessionStorage.setItem(SESSION_UNLOCK_KEY, '1');
+        $('#pinOverlay').classList.add('hidden');
+        startAdminSubscriptions();
+        showToast('Sikeres biometrikus belépés! ✅');
+        return true;
+      }
+      if (!isAutoAttempt) {
+        $('#pinError').textContent = 'A biometrikus azonosítás megszakadt – használd a PIN-kódot vagy koppints újra a gombra.';
+      }
+      return false;
+    }
+
+    if (!navigator.credentials || !navigator.credentials.get) return false;
 
     const challenge = new Uint8Array(32);
     window.crypto.getRandomValues(challenge);
@@ -1794,6 +1876,12 @@
         state.activeChatGuestId = null;
       }
     });
+    const resizeAdminChatInp = () => {
+      const el = $('#adminChatInput');
+      if (!el) return;
+      el.style.height = 'auto';
+      el.style.height = `${Math.min(120, Math.max(46, el.scrollHeight))}px`;
+    };
     const sendAdminMsg = async () => {
       const inp = $('#adminChatInput');
       const text = (inp.value || '').trim();
@@ -1801,6 +1889,7 @@
       const targetG = state.guests.find((x) => x.id === state.activeChatGuestId);
       const hasPush = !!(targetG && (targetG.fcmToken || (Array.isArray(targetG.fcmTokens) && targetG.fcmTokens.length)));
       inp.value = '';
+      resizeAdminChatInp();
       const sentObj = await window.SalonService.sendChatMessage(state.activeChatGuestId, 'admin', text);
       if (!hasPush) {
         showToast('Válasz elküldve! (Nincs Push a vendégnél – belépéskor látja.)');
@@ -1820,8 +1909,10 @@
       }
     };
     $('#adminChatSendBtn').addEventListener('click', sendAdminMsg);
+    $('#adminChatInput').addEventListener('input', resizeAdminChatInp);
     $('#adminChatInput').addEventListener('keydown', (e) => {
-      if (e.key === 'Enter') {
+      if (e.isComposing || e.keyCode === 229) return;
+      if (e.key === 'Enter' && !e.shiftKey) {
         e.preventDefault();
         sendAdminMsg();
       }
@@ -1829,6 +1920,7 @@
     $$('#adminChatQuickChips [data-admin-quick]').forEach((chip) => {
       chip.addEventListener('click', () => {
         $('#adminChatInput').value = chip.dataset.adminQuick;
+        resizeAdminChatInp();
         $('#adminChatInput').focus();
       });
     });

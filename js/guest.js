@@ -1716,11 +1716,18 @@
       toggleChatBtn.addEventListener('click', () => openGuestChat(false));
     }
 
+    const resizeGuestChatInp = () => {
+      const el = $('#guestChatInput');
+      if (!el) return;
+      el.style.height = 'auto';
+      el.style.height = `${Math.min(120, Math.max(46, el.scrollHeight))}px`;
+    };
     const sendGuestMsg = async () => {
       const inp = $('#guestChatInput');
       const text = (inp.value || '').trim();
       if (!text || !state.guest) return;
       inp.value = '';
+      resizeGuestChatInp();
       await window.SalonService.sendChatMessage(state.guestId, 'guest', text, state.guest.name);
       showToast('Üzenet elküldve a fodrászodnak!');
     };
@@ -1728,8 +1735,10 @@
     if (sendBtn) sendBtn.addEventListener('click', sendGuestMsg);
     const chatInp = $('#guestChatInput');
     if (chatInp) {
+      chatInp.addEventListener('input', resizeGuestChatInp);
       chatInp.addEventListener('keydown', (e) => {
-        if (e.key === 'Enter') {
+        if (e.isComposing || e.keyCode === 229) return;
+        if (e.key === 'Enter' && !e.shiftKey) {
           e.preventDefault();
           sendGuestMsg();
         }
@@ -1740,6 +1749,7 @@
         const inp = $('#guestChatInput');
         if (inp) {
           inp.value = chip.dataset.quickMsg;
+          resizeGuestChatInp();
           inp.focus();
         }
       });
