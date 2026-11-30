@@ -382,6 +382,16 @@
       } catch (_) {}
     }
 
+    // Natív Android APK hardveres Vissza gomb híd (MainActivity.kt hívja)
+    global.__forfexNativeBack = () => {
+      const att = document.getElementById('pwaAttentionOverlay');
+      if (att) {
+        att.remove();
+        return true;
+      }
+      return typeof onBack === 'function' ? !!onBack() : false;
+    };
+
     window.addEventListener('popstate', () => {
       // 1. Ha van nyitva sürgős felugró riasztás ablak, azt zárjuk be először
       const att = document.getElementById('pwaAttentionOverlay');

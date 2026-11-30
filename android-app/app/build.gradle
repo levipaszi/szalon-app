@@ -16,6 +16,30 @@ android {
         versionName "1.0.0"
     }
 
+    buildFeatures {
+        buildConfig true
+    }
+
+    flavorDimensions += "variant"
+    productFlavors {
+        guest {
+            dimension "variant"
+            applicationId "hu.forfex.vip"
+            resValue "string", "app_name", "Forfex VIP"
+            buildConfigField "String", "START_URL", '"https://levipaszi.github.io/szalon-app/index.html"'
+            buildConfigField "String", "APP_ROLE", '"guest"'
+            buildConfigField "String", "APP_TITLE", '"Forfex VIP"'
+        }
+        admin {
+            dimension "variant"
+            applicationId "hu.forfex.admin"
+            resValue "string", "app_name", "Forfex Admin"
+            buildConfigField "String", "START_URL", '"https://levipaszi.github.io/szalon-app/admin.html"'
+            buildConfigField "String", "APP_ROLE", '"admin"'
+            buildConfigField "String", "APP_TITLE", '"Forfex Admin"'
+        }
+    }
+
     signingConfigs {
         release {
             def ksFile = file("forfex-release.jks")

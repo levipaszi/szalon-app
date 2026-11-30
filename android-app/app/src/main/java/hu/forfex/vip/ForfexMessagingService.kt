@@ -32,9 +32,9 @@ class ForfexMessagingService : FirebaseMessagingService() {
         val data = remoteMessage.data
         val notif = remoteMessage.notification
 
-        val title = data["title"] ?: notif?.title ?: "Forfex VIP"
+        val title = data["title"] ?: notif?.title ?: BuildConfig.APP_TITLE
         val body = data["body"] ?: notif?.body ?: "Új értesítésed érkezett!"
-        val targetUrl = data["url"] ?: DEFAULT_URL
+        val targetUrl = resolveAppUrl(data["url"])
 
         showNativeNotification(this, title, body, targetUrl)
     }
@@ -43,9 +43,20 @@ class ForfexMessagingService : FirebaseMessagingService() {
         const val CHANNEL_ID = "forfex_urgent"
         const val PREFS_NAME = "forfex_native_prefs"
         const val KEY_FCM_TOKEN = "native_fcm_token"
-        const val ACTION_NEW_FCM_TOKEN = "hu.forfex.vip.NEW_FCM_TOKEN"
+        const val ACTION_NEW_FCM_TOKEN = "hu.forfex.NEW_FCM_TOKEN"
         const val EXTRA_TARGET_URL = "target_url"
-        const val DEFAULT_URL = "https://levipaszi.github.io/szalon-app/index.html"
+        const val BASE_APP_URL = "https://levipaszi.github.io/szalon-app/"
+
+        fun defaultUrl(): String = BuildConfig.START_URL
+
+        fun resolveAppUrl(raw: String?): String {
+            val trimmed = raw?.trim() ?: ""
+            if (trimmed.isEmpty()) return defaultUrl()
+            if (trimmed.startsWith("https://")) return trimmed
+            if (trimmed.startsWith("./")) return BASE_APP_URL + trimmed.removePrefix("./")
+            if (trimmed.startsWith("/")) return "https://levipaszi.github.io$trimmed"
+            return BASE_APP_URL + trimmed
+        }
 
         fun ensureChannel(context: Context) {
             if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
@@ -60,10 +71,10 @@ class ForfexMessagingService : FirebaseMessagingService() {
 
                 val ch = NotificationChannel(
                     CHANNEL_ID,
-                    "Forfex VIP értesítések és üzenetek",
+                    "${BuildConfig.APP_TITLE} értesítések és üzenetek",
                     NotificationManager.IMPORTANCE_HIGH
                 ).apply {
-                    description = "Időpont-emlékeztetők, üzenetek és villám-időpont jelzések"
+                    description = "Időpont-emlékeztetők, üzenetek, SOS és villám-időpont jelzések"
                     enableVibration(true)
                     vibrationPattern = longArrayOf(0, 320, 120, 320, 120, 480)
                     enableLights(true)
@@ -80,7 +91,7 @@ class ForfexMessagingService : FirebaseMessagingService() {
 
             val openIntent = Intent(context, MainActivity::class.java).apply {
                 flags = Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_SINGLE_TOP or Intent.FLAG_ACTIVITY_CLEAR_TOP
-                putExtra(EXTRA_TARGET_URL, targetUrl)
+                putExtra(EXTRA_TARGET_URL, resolveAppUrl(targetUrl))
             }
 
             val reqCode = (System.currentTimeMillis() % Int.MAX_VALUE).toInt()

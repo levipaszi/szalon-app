@@ -1,4 +1,4 @@
-name: Build Forfex VIP Android APK
+name: Build Forfex Android APKs
 
 on:
   push:
@@ -7,6 +7,16 @@ on:
       - 'android-app/**'
       - '.github/workflows/build-android-apk.yml'
   workflow_dispatch:
+    inputs:
+      variant:
+        description: 'Melyik APK épüljön? (admin | guest | both)'
+        required: false
+        default: 'admin'
+        type: choice
+        options:
+          - admin
+          - guest
+          - both
 
 permissions:
   contents: write
@@ -39,27 +49,44 @@ jobs:
               -keyalg RSA -keysize 2048 -validity 10000 \
               -storepass "ForfexVip2026!" \
               -keypass "ForfexVip2026!" \
-              -dname "CN=Forfex VIP, OU=Szalon, O=Forfex, L=Budapest, C=HU"
+              -dname "CN=Forfex Szalon, OU=Szalon, O=Forfex, L=Budapest, C=HU"
           fi
 
-      - name: Build signed Release APK
+      - name: Build signed Release APK(s)
         working-directory: android-app
-        run: gradle assembleRelease --no-daemon
+        env:
+          VARIANT: ${{ github.event.inputs.variant || 'admin' }}
+        run: |
+          if [ "$VARIANT" = "both" ]; then
+            gradle assembleGuestRelease assembleAdminRelease --no-daemon
+          elif [ "$VARIANT" = "guest" ]; then
+            gradle assembleGuestRelease --no-daemon
+          else
+            gradle assembleAdminRelease --no-daemon
+          fi
 
-      - name: Copy APK with clean filename
+      - name: Copy APK(s) with clean filenames
+        env:
+          VARIANT: ${{ github.event.inputs.variant || 'admin' }}
         run: |
           mkdir -p dist
-          cp android-app/app/build/outputs/apk/release/app-release.apk dist/ForfexVIP.apk
-          ls -lh dist/ForfexVIP.apk
+          if [ "$VARIANT" = "both" ] || [ "$VARIANT" = "guest" ]; then
+            cp android-app/app/build/outputs/apk/guest/release/app-guest-release.apk dist/ForfexVIP.apk
+          fi
+          if [ "$VARIANT" = "both" ] || [ "$VARIANT" = "admin" ]; then
+            cp android-app/app/build/outputs/apk/admin/release/app-admin-release.apk dist/ForfexAdmin.apk
+          fi
+          ls -lh dist/
 
-      - name: Publish ForfexVIP.apk to GitHub Releases (latest)
+      - name: Publish APK(s) to GitHub Releases (latest)
         uses: softprops/action-gh-release@v2
         with:
           tag_name: android-v1.0.0
-          name: Forfex VIP Android App (v1.0.0)
+          name: Forfex Android Apps (v1.0.0)
           body: |
-            Natív Android alkalmazás (Forfex VIP) beépített natív Firebase Push értesítésekkel.
-            Közvetlen letöltés: ForfexVIP.apk
-          files: dist/ForfexVIP.apk
+            Natív Android alkalmazások beépített natív Firebase Push értesítésekkel:
+            - Vendég alkalmazás: ForfexVIP.apk
+            - Fodrász Admin alkalmazás: ForfexAdmin.apk
+          files: dist/*.apk
           make_latest: true
           overwrite_files: true

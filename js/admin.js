@@ -163,6 +163,13 @@
     const disableBtn = $('#disableBioBtn');
     if (!statusEl) return;
 
+    if (window.SalonService && window.SalonService.isNativeAndroidApp && window.SalonService.isNativeAndroidApp()) {
+      statusEl.textContent = 'Natív Android alkalmazásban a gyors 4–6 számjegyű Admin PIN-kóddal lépsz be.';
+      if (enableBtn) enableBtn.classList.add('hidden');
+      if (disableBtn) disableBtn.classList.add('hidden');
+      return;
+    }
+
     const supported = await isBiometricsSupported();
     if (!supported) {
       statusEl.textContent = 'Ezen az eszközön próbáld meg a gombbal — ha van beállított ujjlenyomat/Face ID, fel fogja ajánlani.';
@@ -2317,7 +2324,39 @@
       renderPricingEditor();
     });
 
-    if (typeof Notification !== 'undefined') {
+    if (window.SalonService.isNativeAndroidApp && window.SalonService.isNativeAndroidApp()) {
+      const syncNativeAdminPush = () => {
+        window.SalonService.syncPushTokenIfGranted('admin').then((r) => {
+          if (r && r.ok) {
+            $('#adminPushBanner').classList.add('hidden');
+            updateAdminPushStatusUI('aktív – Natív Android Admin App Push engedélyezve (zárt appnál is ébred)! ✅');
+          } else if (r && r.enabled === false) {
+            $('#adminPushBanner').classList.remove('hidden');
+            updateAdminPushStatusUI('nincs engedélyezve – koppints a Bekapcsolás gombra!');
+          } else {
+            $('#adminPushBanner').classList.add('hidden');
+            updateAdminPushStatusUI('natív Push csatlakozás folyamatban...');
+            setTimeout(() => {
+              window.SalonService.syncPushTokenIfGranted('admin').then((r2) => {
+                if (r2 && r2.ok) {
+                  $('#adminPushBanner').classList.add('hidden');
+                  updateAdminPushStatusUI('aktív – Natív Android Admin App Push engedélyezve (zárt appnál is ébred)! ✅');
+                }
+              });
+            }, 2500);
+          }
+          const prevCb = window.onForfexNativeFcmToken;
+          window.onForfexNativeFcmToken = (freshTok) => {
+            if (typeof prevCb === 'function') prevCb(freshTok);
+            if (freshTok) {
+              $('#adminPushBanner').classList.add('hidden');
+              updateAdminPushStatusUI('aktív – Natív Android Admin App Push engedélyezve (zárt appnál is ébred)! ✅');
+            }
+          };
+        });
+      };
+      syncNativeAdminPush();
+    } else if (typeof Notification !== 'undefined') {
       if (Notification.permission === 'granted') {
         $('#adminPushBanner').classList.add('hidden');
         window.SalonService.syncPushTokenIfGranted('admin').then((r) => {

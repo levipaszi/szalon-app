@@ -195,10 +195,10 @@ class MainActivity : AppCompatActivity() {
 
     private fun extractTargetUrl(intent: Intent?): String {
         val fromExtra = intent?.getStringExtra(ForfexMessagingService.EXTRA_TARGET_URL)
-        if (!fromExtra.isNullOrBlank() && fromExtra.startsWith("https://")) return fromExtra
+        if (!fromExtra.isNullOrBlank()) return ForfexMessagingService.resolveAppUrl(fromExtra)
         val fromData = intent?.extras?.getString("url")
-        if (!fromData.isNullOrBlank() && fromData.startsWith("https://")) return fromData
-        return ForfexMessagingService.DEFAULT_URL
+        if (!fromData.isNullOrBlank()) return ForfexMessagingService.resolveAppUrl(fromData)
+        return ForfexMessagingService.defaultUrl()
     }
 
     private fun requestNotifPermissionIfNeeded() {
@@ -246,7 +246,10 @@ class MainActivity : AppCompatActivity() {
         fun getFcmToken(): String = cachedFcmToken
 
         @JavascriptInterface
-        fun getAppVersion(): String = "1.0.0"
+        fun getAppVersion(): String = BuildConfig.VERSION_NAME
+
+        @JavascriptInterface
+        fun getAppRole(): String = BuildConfig.APP_ROLE
 
         @JavascriptInterface
         fun getDeviceModel(): String {
