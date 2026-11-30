@@ -1279,7 +1279,8 @@
   }
 
   function renderAndroidBatteryTip() {
-    const isAndroid = /android/i.test(navigator.userAgent || '');
+    const isNative = window.SalonService && window.SalonService.isNativeAndroidApp && window.SalonService.isNativeAndroidApp();
+    const isAndroid = !isNative && /android/i.test(navigator.userAgent || '');
     const modalGuide = $('#modalAndroidBatteryGuide');
     if (modalGuide) modalGuide.classList.toggle('hidden', !isAndroid);
 
@@ -2058,12 +2059,19 @@
       const prevRoutineKey = state.guest ? JSON.stringify(state.guest.savedRoutine || null) + '|' + state.guest.theme : '';
       const nextRoutineKey = JSON.stringify(guest.savedRoutine || null) + '|' + guest.theme;
       state.guest = guest;
-      // Eszköz/böngésző címke frissítése, ha változott (akkor is, ha nincs Push engedélyezve!)
+      // Eszköz/böngésző + kliens típus (Natív App vs PWA vs Böngésző) szinkronizálása
       if (window.SalonService && window.SalonService.detectDeviceLabel) {
         const curDev = window.SalonService.detectDeviceLabel();
-        if (curDev && guest.deviceLabel !== curDev && sessionStorage.getItem('forfex_dev_synced') !== curDev) {
-          sessionStorage.setItem('forfex_dev_synced', curDev);
-          window.SalonService.updateGuest(state.guestId, { deviceLabel: curDev }).catch(() => {});
+        const curType = window.SalonService.detectClientType ? window.SalonService.detectClientType() : '';
+        const syncSig = `${curDev}|${curType}`;
+        if ((curDev && guest.deviceLabel !== curDev) || (curType && guest.clientType !== curType)) {
+          if (sessionStorage.getItem('forfex_dev_synced') !== syncSig) {
+            sessionStorage.setItem('forfex_dev_synced', syncSig);
+            const patch = {};
+            if (curDev) patch.deviceLabel = curDev;
+            if (curType) patch.clientType = curType;
+            window.SalonService.updateGuest(state.guestId, patch).catch(() => {});
+          }
         }
       }
       applyTheme(guest.theme || localStorage.getItem(GUEST_THEME_KEY) || 'male');
@@ -2142,10 +2150,20 @@
       renderAppointmentsTab();
     });
 
-    // Push értesítés automatikus token-szinkron (ha már engedélyezve van) vagy böngésző-specifikus segédlet
+    // Push értesítés automatikus token-szinkron (Natív Android APK vs PWA böngésző)
     const setPushUI = state.updateGuestPushStatusUI || (() => {});
+    const isNativeApp = window.SalonService.isNativeAndroidApp && window.SalonService.isNativeAndroidApp();
     const isSamsungBrowser = /samsungbrowser/i.test(navigator.userAgent || '');
-    if (typeof Notification !== 'undefined') {
+    if (isNativeApp) {
+      $('#pushBanner').classList.add('hidden');
+      window.SalonService.syncPushTokenIfGranted('guest', state.guestId).then((r) => {
+        if (r && r.ok) {
+          setPushUI('Natív Android Push aktív ✅');
+        } else {
+          setPushUI((r && r.reason) || 'Koppints az értesítések engedélyezésére!');
+        }
+      });
+    } else if (typeof Notification !== 'undefined') {
       if (Notification.permission === 'granted') {
         $('#pushBanner').classList.add('hidden');
         window.SalonService.syncPushTokenIfGranted('guest', state.guestId).then((r) => {
@@ -2268,40 +2286,44 @@
     setupDisclosures();
     bindEvents();
 
+    const handleGuestBackStep = () => {
+      // 1. Nyitott Stílus/Profil modál bezárása
+      if (!$('#themeModal').classList.contains('hidden')) {
+        $('#themeModal').classList.add('hidden');
+        return true;
+      }
+      // 2. Nyitott chat panel bezárása
+      if (state.chatOpen) {
+        openGuestChat(false);
+        return true;
+      }
+      // 3. Nyitott SOS űrlap bezárása
+      const sosPanel = $('#sosPanel');
+      if (sosPanel && !sosPanel.classList.contains('hidden')) {
+        sosPanel.classList.add('hidden');
+        return true;
+      }
+      // 4. Hajápolási varázslóban 1 lépést vissza
+      const activeSec = document.querySelector('.tab-section.active');
+      if (activeSec && activeSec.id === 'tab-haircare' && state.wizard.active) {
+        if (state.wizard.step > 0) state.wizard.step--;
+        else state.wizard.active = false;
+        renderHaircare();
+        return true;
+      }
+      // 5. Ha másik fülön vagyunk -> vissza a Főoldalra
+      if (activeSec && activeSec.id !== 'tab-home') {
+        switchTab('home');
+        return true;
+      }
+      return false;
+    };
+
+    window.__forfexNativeBack = handleGuestBackStep;
+
     if (window.PwaUX && window.PwaUX.initBackHandler) {
       window.PwaUX.initBackHandler({
-        onBack: () => {
-          // 1. Nyitott Stílus/Profil modál bezárása
-          if (!$('#themeModal').classList.contains('hidden')) {
-            $('#themeModal').classList.add('hidden');
-            return true;
-          }
-          // 2. Nyitott chat panel bezárása
-          if (state.chatOpen) {
-            openGuestChat(false);
-            return true;
-          }
-          // 3. Nyitott SOS űrlap bezárása
-          const sosPanel = $('#sosPanel');
-          if (sosPanel && !sosPanel.classList.contains('hidden')) {
-            sosPanel.classList.add('hidden');
-            return true;
-          }
-          // 4. Hajápolási varázslóban 1 lépést vissza
-          const activeSec = document.querySelector('.tab-section.active');
-          if (activeSec && activeSec.id === 'tab-haircare' && state.wizard.active) {
-            if (state.wizard.step > 0) state.wizard.step--;
-            else state.wizard.active = false;
-            renderHaircare();
-            return true;
-          }
-          // 5. Ha másik fülön vagyunk -> vissza a Főoldalra
-          if (activeSec && activeSec.id !== 'tab-home') {
-            switchTab('home');
-            return true;
-          }
-          return false;
-        },
+        onBack: handleGuestBackStep,
         onExitHint: (msg) => showToast(msg)
       });
     }

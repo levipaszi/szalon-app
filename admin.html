@@ -246,7 +246,19 @@
         <button class="btn btn-secondary btn-block" id="regenerateQrBtn" type="button">QR-kódok frissítése</button>
 
         <div class="qr-card mt-2">
-          <strong>1. Vendég Alkalmazás QR-kód (Szalonba kihelyezhető)</strong>
+          <strong>1. Android Natív Alkalmazás (.apk) QR-kód (Biztos Push!)</strong>
+          <div class="small muted" id="qrApkUrlText"></div>
+          <div class="qr-canvas-frame">
+            <canvas id="qrApkCanvas"></canvas>
+          </div>
+          <div class="row-gap" style="width:100%;">
+            <button class="btn btn-primary btn-sm" id="downloadApkQrBtn" type="button" style="flex:1;">⬇ Letöltés (PNG)</button>
+            <button class="btn btn-secondary btn-sm" id="printApkQrBtn" type="button" style="flex:1;">🖨 Nyomtatás</button>
+          </div>
+        </div>
+
+        <div class="qr-card mt-2">
+          <strong>2. Webes / iPhone (PWA) Vendég QR-kód</strong>
           <div class="small muted" id="qrGuestUrlText"></div>
           <div class="qr-canvas-frame">
             <canvas id="qrGuestCanvas"></canvas>
@@ -258,7 +270,7 @@
         </div>
 
         <div class="qr-card">
-          <strong>2. Saját Admin Alkalmazás QR-kód (Saját telefonra)</strong>
+          <strong>3. Saját Admin Alkalmazás QR-kód (Saját telefonra)</strong>
           <div class="small muted" id="qrAdminUrlText"></div>
           <div class="qr-canvas-frame">
             <canvas id="qrAdminCanvas"></canvas>
@@ -451,10 +463,10 @@
   <script src="https://www.gstatic.com/firebasejs/10.14.1/firebase-auth-compat.js"></script>
   <script src="https://www.gstatic.com/firebasejs/10.14.1/firebase-firestore-compat.js"></script>
   <script src="https://www.gstatic.com/firebasejs/10.14.1/firebase-messaging-compat.js"></script>
-  <script src="./js/config.js?v=41"></script>
-  <script src="./js/firebase-service.js?v=41"></script>
-  <script src="./js/pwa-ux.js?v=41"></script>
-  <script src="./js/qrcode-gen.js?v=41"></script>
-  <script src="./js/admin.js?v=41"></script>
+  <script src="./js/config.js?v=42"></script>
+  <script src="./js/firebase-service.js?v=42"></script>
+  <script src="./js/pwa-ux.js?v=42"></script>
+  <script src="./js/qrcode-gen.js?v=42"></script>
+  <script src="./js/admin.js?v=42"></script>
 </body>
 </html>

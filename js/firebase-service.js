@@ -299,8 +299,37 @@
     }
   }
 
+  function isNativeAndroidApp() {
+    try {
+      return !!(
+        (global.ForfexNative && typeof global.ForfexNative.isNativeAndroid === 'function' && global.ForfexNative.isNativeAndroid()) ||
+        /ForfexNativeAndroid/i.test(navigator.userAgent || '')
+      );
+    } catch (_) {
+      return false;
+    }
+  }
+
+  function detectClientType() {
+    if (isNativeAndroidApp()) return 'native-android';
+    const isStandalone =
+      (window.matchMedia && window.matchMedia('(display-mode: standalone)').matches) ||
+      window.navigator.standalone === true;
+    return isStandalone ? 'pwa' : 'browser';
+  }
+
   function detectDeviceLabel() {
     try {
+      if (isNativeAndroidApp()) {
+        let model = '';
+        try {
+          if (global.ForfexNative && typeof global.ForfexNative.getDeviceModel === 'function') {
+            model = String(global.ForfexNative.getDeviceModel() || '').trim();
+          }
+        } catch (_) {}
+        return model ? `Natív Android App (${model})` : 'Natív Android App';
+      }
+
       const ua = navigator.userAgent || '';
       const isStandalone =
         (window.matchMedia && window.matchMedia('(display-mode: standalone)').matches) ||
@@ -320,7 +349,7 @@
       else if (/crios|chrome/i.test(ua)) browser = 'Chrome';
       else if (/safari/i.test(ua)) browser = 'Safari';
 
-      const mode = isStandalone ? 'App' : 'Böngésző';
+      const mode = isStandalone ? 'PWA' : 'Böngésző';
       return browser ? `${os} · ${browser} (${mode})` : `${os} (${mode})`;
     } catch (_) {
       return '';
@@ -343,6 +372,7 @@
         if (!snap.exists) return { ok: true, missing: true };
         const data = snap.data() || {};
         const devLabel = detectDeviceLabel();
+        const cType = detectClientType();
         const guestPatch = {};
         if (!data.authUid) {
           guestPatch.authUid = uid;
@@ -351,6 +381,9 @@
         }
         if (devLabel && data.deviceLabel !== devLabel) {
           guestPatch.deviceLabel = devLabel;
+        }
+        if (cType && data.clientType !== cType) {
+          guestPatch.clientType = cType;
         }
         if (Object.keys(guestPatch).length) {
           await db.collection('guests').doc(guestId).set(guestPatch, { merge: true });
@@ -547,13 +580,36 @@
           fcmToken: token,
           fcmTokens: firebase.firestore.FieldValue.arrayUnion(token),
           fcmUpdatedAt: new Date().toISOString(),
-          deviceLabel: detectDeviceLabel()
+          deviceLabel: detectDeviceLabel(),
+          clientType: detectClientType()
         }, { merge: true });
       }
     }
   }
 
   async function syncPushTokenIfGranted(role, guestId) {
+    // Natív Android APK (.apk): közvetlenül a natív Android Firebase SDK tokenjét használjuk!
+    if (isNativeAndroidApp() && global.ForfexNative) {
+      global.onForfexNativeFcmToken = (freshToken) => {
+        if (freshToken) saveTokenForRole(role, guestId, freshToken).catch(() => {});
+      };
+      try {
+        const enabled = typeof global.ForfexNative.hasNotificationPermission === 'function'
+          ? global.ForfexNative.hasNotificationPermission()
+          : true;
+        const nativeTok = typeof global.ForfexNative.getFcmToken === 'function'
+          ? String(global.ForfexNative.getFcmToken() || '').trim()
+          : '';
+        if (nativeTok) {
+          await saveTokenForRole(role, guestId, nativeTok);
+          return { ok: true, token: nativeTok, native: true, enabled };
+        }
+        return { ok: false, native: true, reason: enabled ? 'Natív Push token inicializálása folyamatban...' : 'Engedélyezd az értesítéseket a gombra koppintva!' };
+      } catch (err) {
+        return { ok: false, native: true, reason: String(err) };
+      }
+    }
+
     if (typeof Notification === 'undefined' || Notification.permission !== 'granted') {
       return { ok: false, permission: typeof Notification !== 'undefined' ? Notification.permission : 'unsupported' };
     }
@@ -579,6 +635,19 @@
   }
 
   async function requestPushPermission(role, guestId) {
+    if (isNativeAndroidApp() && global.ForfexNative) {
+      try {
+        if (typeof global.ForfexNative.requestNotificationPermission === 'function') {
+          global.ForfexNative.requestNotificationPermission();
+        }
+        const res = await syncPushTokenIfGranted(role, guestId);
+        if (res && res.ok) return res;
+        return { ok: true, pending: true, native: true };
+      } catch (err) {
+        return { ok: false, reason: String(err) };
+      }
+    }
+
     const ua = navigator.userAgent || '';
     const isIosDevice = /iphone|ipad|ipod/i.test(ua);
     const isSamsung = /samsungbrowser/i.test(ua);
@@ -1485,6 +1554,8 @@
     init,
     isDemoMode: () => demoMode,
     isAppsScriptConfigured,
+    isNativeAndroidApp,
+    detectClientType,
     detectDeviceLabel,
     waitForAuthState,
     ensureGuestAuth,

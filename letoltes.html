@@ -1,0 +1,66 @@
+<!DOCTYPE html>
+<html lang="hu" data-theme="male">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
+  <title>Forfex VIP – Android Alkalmazás Letöltése</title>
+  <meta name="theme-color" content="#0F1012" />
+  <link rel="icon" href="./icons/guest-icon.svg" type="image/svg+xml" />
+  <link rel="apple-touch-icon" href="./icons/guest-192.png" />
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=Space+Grotesk:wght@500;600;700&display=swap" rel="stylesheet" />
+  <link rel="stylesheet" href="./css/styles.css?v=20" />
+</head>
+<body>
+  <main class="app-shell" style="padding-top:28px;padding-bottom:40px;">
+    <div class="card card-accent" style="text-align:center;">
+      <img src="./icons/guest-192.png" alt="Forfex VIP" style="width:76px;height:76px;border-radius:18px;margin:0 auto 12px;display:block;border:1px solid var(--border-strong);" />
+      <div class="card-eyebrow">Hivatalos Vendég Alkalmazás</div>
+      <h1 style="font-size:1.6rem;margin-top:4px;">Forfex VIP</h1>
+      <p class="muted small mt-1" id="dlLeadText">
+        Natív Android alkalmazás – biztos, azonnali értesítésekkel akkor is, ha bezárod az összes alkalmazást!
+      </p>
+
+      <div id="androidDownloadBlock" class="mt-3">
+        <a class="btn btn-primary btn-block" id="apkDirectBtn" href="https://github.com/levipaszi/szalon-app/releases/latest/download/ForfexVIP.apk">
+          📲 Forfex VIP letöltése (Android .apk)
+        </a>
+
+        <div class="ios-install-steps mt-3" style="text-align:left;">
+          <div class="ios-step"><strong>1.</strong> Koppints a fenti <strong>Letöltés</strong> gombra (kb. 4 MB).</div>
+          <div class="ios-step"><strong>2.</strong> Ha letöltődött, koppints a <strong>Megnyitás</strong> gombra (vagy a felső sávban a <code>ForfexVIP.apk</code> fájlra).</div>
+          <div class="ios-step"><strong>3.</strong> Ha az Android rákérdez: <em>„Beállítások → Telepítés engedélyezése ebből a forrásból”</em> (1 kapcsoló) → <strong>Telepítés</strong>!</div>
+          <div class="ios-step"><strong>4.</strong> Nyisd meg az új <strong>Forfex VIP</strong> ikonból, és engedélyezd az értesítéseket!</div>
+        </div>
+      </div>
+
+      <div id="iosNoticeBlock" class="hidden mt-3">
+        <div class="card" style="text-align:left;margin-bottom:0;">
+          <div class="card-eyebrow">🍎 iPhone észlelve</div>
+          <p class="small mt-1">iPhone-on nincs szükség külön <code>.apk</code> fájl letöltésére – a webes alkalmazás Safariból a Főképernyőre téve közvetlenül Apple-értesítésekkel működik!</p>
+          <a class="btn btn-primary btn-block mt-2" href="./index.html">
+            ✨ Forfex VIP megnyitása iPhone-on
+          </a>
+        </div>
+      </div>
+
+      <a class="btn btn-ghost btn-sm btn-block mt-3" href="./index.html">
+        Inkább a webes (PWA) verziót nyitom meg →
+      </a>
+    </div>
+  </main>
+
+  <script>
+    (function () {
+      const ua = navigator.userAgent || '';
+      const isIos = /iphone|ipad|ipod/i.test(ua);
+      if (isIos) {
+        document.getElementById('androidDownloadBlock').classList.add('hidden');
+        document.getElementById('iosNoticeBlock').classList.remove('hidden');
+        document.getElementById('dlLeadText').textContent = 'iPhone-ra a Safari webes alkalmazást ajánljuk.';
+      }
+    })();
+  </script>
+</body>
+</html>

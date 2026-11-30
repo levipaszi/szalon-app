@@ -1,0 +1,8 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <style name="Theme.ForfexVIP" parent="Theme.AppCompat.DayNight.NoActionBar">
+        <item name="android:windowBackground">@color/forfex_bg</item>
+        <item name="android:statusBarColor">@color/forfex_bg</item>
+        <item name="android:navigationBarColor">@color/forfex_bg</item>
+    </style>
+</resources>

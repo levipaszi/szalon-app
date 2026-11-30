@@ -1,0 +1,39 @@
+{
+  "project_info": {
+    "project_number": "49793984267",
+    "project_id": "szalon-app-1d656",
+    "storage_bucket": "szalon-app-1d656.firebasestorage.app"
+  },
+  "client": [
+    {
+      "client_info": {
+        "mobilesdk_app_id": "1:49793984267:android:aa8493629e25a54c88e40e",
+        "android_client_info": {
+          "package_name": "hu.forfex.vip"
+        }
+      },
+      "oauth_client": [
+        {
+          "client_id": "49793984267-knkmsf7hp3dvrmousfsijl0p0j26mgjf.apps.googleusercontent.com",
+          "client_type": 3
+        }
+      ],
+      "api_key": [
+        {
+          "current_key": "AIzaSyB7MT0BR-f-GoqeVwNcrn2sdI7Rjub4XvE"
+        }
+      ],
+      "services": {
+        "appinvite_service": {
+          "other_platform_oauth_client": [
+            {
+              "client_id": "49793984267-knkmsf7hp3dvrmousfsijl0p0j26mgjf.apps.googleusercontent.com",
+              "client_type": 3
+            }
+          ]
+        }
+      }
+    }
+  ],
+  "configuration_version": "1"
+}

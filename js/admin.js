@@ -1274,10 +1274,15 @@
                   const pushBadge = tokenCount > 0
                     ? `<span class="badge badge-success" title="Háttér Push értesítés aktív">🔔 Push (${tokenCount})</span>`
                     : `<span class="badge" title="Még nincs bekapcsolva a push értesítés ennél a vendégnél">🔕 Nincs push</span>`;
-                  const isRiskyDevice = g.deviceLabel && /samsung|böngésző/i.test(g.deviceLabel);
-                  const deviceBadge = g.deviceLabel
-                    ? `<span class="badge ${isRiskyDevice ? 'badge-danger' : ''}" title="Utoljára használt eszköz / böngésző">${isRiskyDevice ? '⚠️' : '📱'} ${esc(g.deviceLabel)}</span>`
-                    : '';
+                  const isNativeGuest = g.clientType === 'native-android' || (g.deviceLabel && /natív/i.test(g.deviceLabel));
+                  const isRiskyDevice = !isNativeGuest && g.deviceLabel && /samsung|böngésző/i.test(g.deviceLabel);
+                  let deviceBadge = '';
+                  if (isNativeGuest) {
+                    deviceBadge = `<span class="badge badge-success" title="${esc(g.deviceLabel || 'Natív Android App')}">📲 Natív App</span>`;
+                  } else if (g.deviceLabel) {
+                    const cleanLabel = g.deviceLabel.replace(/\(App\)/i, '(PWA)');
+                    deviceBadge = `<span class="badge ${isRiskyDevice ? 'badge-danger' : 'badge-accent'}" title="Webes PWA / böngésző">${isRiskyDevice ? '⚠️' : '🌐'} ${esc(cleanLabel)}</span>`;
+                  }
 
                   return `
                   <div class="disclosure ${isOpen ? 'open' : ''}" id="guestEdit_${g.id}">
@@ -1595,13 +1600,18 @@
     }
     if (!base.endsWith('/')) base += '/';
 
+    const apkUrl = `${base}letoltes.html`;
     const guestUrl = `${base}index.html`;
     const adminUrl = `${base}admin.html`;
 
+    const apkTextEl = $('#qrApkUrlText');
+    if (apkTextEl) apkTextEl.textContent = apkUrl;
     $('#qrGuestUrlText').textContent = guestUrl;
     $('#qrAdminUrlText').textContent = adminUrl;
 
     try {
+      const apkCanvas = $('#qrApkCanvas');
+      if (apkCanvas) window.QRCodeGen.renderToCanvas(apkCanvas, apkUrl, { size: 220 });
       window.QRCodeGen.renderToCanvas($('#qrGuestCanvas'), guestUrl, { size: 220 });
       window.QRCodeGen.renderToCanvas($('#qrAdminCanvas'), adminUrl, { size: 220 });
     } catch (err) {
@@ -1947,6 +1957,14 @@
 
     // QR gombok
     $('#regenerateQrBtn').addEventListener('click', renderQrCodes);
+    const dlApkBtn = $('#downloadApkQrBtn');
+    const prApkBtn = $('#printApkQrBtn');
+    if (dlApkBtn) dlApkBtn.addEventListener('click', () => downloadCanvasPng('qrApkCanvas', 'android-app-letoltes-qr.png'));
+    if (prApkBtn) {
+      prApkBtn.addEventListener('click', () =>
+        printQrCard('qrApkCanvas', 'Forfex VIP – Android Alkalmazás', 'Olvasd be Android telefonnal a natív alkalmazás letöltéséhez!')
+      );
+    }
     $('#downloadGuestQrBtn').addEventListener('click', () => downloadCanvasPng('qrGuestCanvas', 'vendeg-szalon-qr.png'));
     $('#downloadAdminQrBtn').addEventListener('click', () => downloadCanvasPng('qrAdminCanvas', 'admin-szalon-qr.png'));
     $('#printGuestQrBtn').addEventListener('click', () =>

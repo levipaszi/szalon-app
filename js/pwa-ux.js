@@ -15,6 +15,8 @@
 
   function isStandalone() {
     return (
+      !!(window.ForfexNative && window.ForfexNative.isNativeAndroid && window.ForfexNative.isNativeAndroid()) ||
+      /ForfexNativeAndroid/i.test(navigator.userAgent || '') ||
       window.matchMedia('(display-mode: standalone)').matches ||
       window.navigator.standalone === true
     );
