@@ -6,7 +6,7 @@
      vissza az iOS a push feliratkozást!).
    ========================================================================== */
 
-const CACHE_NAME = 'forfex-vip-v2.5.2';
+const CACHE_NAME = 'forfex-vip-v2.6.0';
 const APP_SHELL = [
   './',
   './index.html',
@@ -88,6 +88,13 @@ self.addEventListener('push', (event) => {
 
   event.waitUntil(
     (async () => {
+      // Kezdőképernyő ikon piros jelvény (iOS 16.4+ PWA & Android/Desktop)
+      try {
+        if (self.navigator && self.navigator.setAppBadge) {
+          await self.navigator.setAppBadge();
+        }
+      } catch (_) {}
+
       // Ha nyitva van az app az előtérben, értesítsük az ablakot is (hang/rezgés/popup)
       try {
         const list = await self.clients.matchAll({ type: 'window', includeUncontrolled: true });

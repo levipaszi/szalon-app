@@ -452,27 +452,41 @@
     if (auth) await auth.signOut().catch(() => {});
   }
 
-  // Google Apps Script Push & Szinkronizáló híd
+  // Google Apps Script Push & Szinkronizáló híd (automatikus 1x újrapróbálással Push esetén!)
   async function callAppsScript(payload) {
     if (!isAppsScriptConfigured()) {
       return { ok: false, skipped: true, reason: 'Apps Script URL nincs beállítva' };
     }
-    try {
-      const body = Object.assign({}, payload, {
-        secret: global.APP_CONFIG.BRIDGE_SECRET
-      });
-      const res = await fetch(global.APP_CONFIG.APPS_SCRIPT_URL, {
-        method: 'POST',
-        headers: { 'Content-Type': 'text/plain;charset=utf-8' },
-        body: JSON.stringify(body),
-        keepalive: true
-      });
-      if (!res.ok) return { ok: false, status: res.status };
-      return await res.json().catch(() => ({ ok: true }));
-    } catch (err) {
-      console.warn('Apps Script hívás hiba:', err);
-      return { ok: false, error: String(err) };
+    const bodyStr = JSON.stringify(Object.assign({}, payload, {
+      secret: global.APP_CONFIG.BRIDGE_SECRET
+    }));
+    const shouldRetry = payload && (payload.action === 'sendPush' || payload.action === 'broadcastFlash');
+    const maxAttempts = shouldRetry ? 2 : 1;
+
+    for (let attempt = 1; attempt <= maxAttempts; attempt++) {
+      try {
+        const res = await fetch(global.APP_CONFIG.APPS_SCRIPT_URL, {
+          method: 'POST',
+          headers: { 'Content-Type': 'text/plain;charset=utf-8' },
+          body: bodyStr,
+          keepalive: true
+        });
+        if (res.ok) {
+          const parsed = await res.json().catch(() => ({ ok: true }));
+          if (parsed && parsed.ok !== false) return parsed;
+          if (attempt === maxAttempts) return parsed;
+        } else if (attempt === maxAttempts) {
+          return { ok: false, status: res.status };
+        }
+      } catch (err) {
+        if (attempt === maxAttempts) {
+          console.warn('Apps Script hívás hiba:', err);
+          return { ok: false, error: String(err) };
+        }
+      }
+      await new Promise((r) => setTimeout(r, 1500));
     }
+    return { ok: false };
   }
 
   async function triggerCalendarSync() {
@@ -1468,6 +1482,7 @@
     init,
     isDemoMode: () => demoMode,
     isAppsScriptConfigured,
+    detectDeviceLabel,
     waitForAuthState,
     ensureGuestAuth,
     claimGuestSession,

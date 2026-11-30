@@ -349,7 +349,19 @@
     renderGuestReminderActionBox(allFuture);
     renderSeasonalGreeting();
     renderPriceChangeNotice();
+    renderAndroidBatteryTip();
     renderHairHealth(lastPast);
+
+    // Kezdőképernyő ikon jelvény szinkronizálása (olvasatlan üzenet + válaszra váró emlékeztető)
+    try {
+      const pendingRem = allFuture.some((a) => a.reminderPending && a.guestId === state.guestId) ? 1 : 0;
+      const badgeTotal = (Number(state.guest && state.guest.unreadForGuest) || 0) + pendingRem;
+      if (navigator.setAppBadge && badgeTotal > 0) {
+        navigator.setAppBadge(badgeTotal).catch(() => {});
+      } else if (navigator.clearAppBadge && badgeTotal === 0) {
+        navigator.clearAppBadge().catch(() => {});
+      }
+    } catch (_) {}
 
     const nextContent = $('#nextApptContent');
     const lateWrap = $('#lateNoticeWrap');
@@ -1266,6 +1278,57 @@
     };
   }
 
+  function renderAndroidBatteryTip() {
+    const isAndroid = /android/i.test(navigator.userAgent || '');
+    const modalGuide = $('#modalAndroidBatteryGuide');
+    if (modalGuide) modalGuide.classList.toggle('hidden', !isAndroid);
+
+    const box = $('#androidBatteryTipBox');
+    if (!box) return;
+
+    const dismissKey = 'forfex_android_battery_tip_v1';
+    const hasPush = typeof Notification !== 'undefined' && Notification.permission === 'granted';
+    if (!isAndroid || !hasPush || localStorage.getItem(dismissKey) === '1') {
+      box.classList.add('hidden');
+      box.innerHTML = '';
+      return;
+    }
+
+    const isSamsungBrowser = /samsungbrowser/i.test(navigator.userAgent || '');
+    box.classList.remove('hidden');
+    box.innerHTML = `
+      <div class="card" style="border-color:var(--border-strong);">
+        <div class="row-between">
+          <span class="card-eyebrow">🔋 Biztos értesítések Androidon</span>
+          <button class="icon-btn" id="closeAndroidTipX" type="button" style="min-width:32px;min-height:32px;padding:0;" aria-label="Bezárás">✕</button>
+        </div>
+        <p class="small muted mt-1" style="line-height:1.45;">
+          ${isSamsungBrowser
+            ? '<strong>Samsung böngészőt</strong> használsz – a biztos emlékeztetőkért érdemes Google Chrome-ból telepíteni, VAGY állítsd be ezt a 4 mp-es akkukivételt (0% plusz fogyasztás!):'
+            : 'Samsung / Xiaomi telefonok néha elaltatják a háttér-értesítéseket tétlenség után. Ezzel a 4 mp-es beállítással biztosan megkapsz minden emlékeztetőt (0% plusz akkufogyasztás!):'}
+        </p>
+        <div class="ios-install-steps mt-2">
+          <div class="ios-step"><strong>1.</strong> Nyomj hosszan a kezdőképernyőn a <strong>Forfex VIP</strong> (és a <strong>Chrome</strong>) ikonra.</div>
+          <div class="ios-step"><strong>2.</strong> Koppints a jobb felső <strong>ⓘ</strong> ikonra → <strong>Akkumulátor</strong>.</div>
+          <div class="ios-step"><strong>3.</strong> Válaszd a <strong>Nem korlátozott</strong> <em>(Xiaomi: Nincs korlátozás)</em> opciót!</div>
+        </div>
+        <button class="btn btn-secondary btn-sm btn-block mt-2" id="dismissAndroidTipBtn" type="button">
+          ✅ Rendben, beállítottam / Elrejtés
+        </button>
+      </div>
+    `;
+
+    const hideTip = () => {
+      localStorage.setItem(dismissKey, '1');
+      box.classList.add('hidden');
+      box.innerHTML = '';
+    };
+    const b1 = $('#dismissAndroidTipBtn');
+    const b2 = $('#closeAndroidTipX');
+    if (b1) b1.addEventListener('click', hideTip);
+    if (b2) b2.addEventListener('click', hideTip);
+  }
+
   function renderSeasonalGreeting() {
     const box = $('#seasonalGreetingBox');
     if (!box || !state.guest) return;
@@ -1995,6 +2058,14 @@
       const prevRoutineKey = state.guest ? JSON.stringify(state.guest.savedRoutine || null) + '|' + state.guest.theme : '';
       const nextRoutineKey = JSON.stringify(guest.savedRoutine || null) + '|' + guest.theme;
       state.guest = guest;
+      // Eszköz/böngésző címke frissítése, ha változott (akkor is, ha nincs Push engedélyezve!)
+      if (window.SalonService && window.SalonService.detectDeviceLabel) {
+        const curDev = window.SalonService.detectDeviceLabel();
+        if (curDev && guest.deviceLabel !== curDev && sessionStorage.getItem('forfex_dev_synced') !== curDev) {
+          sessionStorage.setItem('forfex_dev_synced', curDev);
+          window.SalonService.updateGuest(state.guestId, { deviceLabel: curDev }).catch(() => {});
+        }
+      }
       applyTheme(guest.theme || localStorage.getItem(GUEST_THEME_KEY) || 'male');
       renderHome();
       if (prevRoutineKey !== nextRoutineKey) renderHaircare();
@@ -2143,7 +2214,26 @@
     if (savedTheme) applyTheme(savedTheme);
 
     if ('serviceWorker' in navigator) {
-      navigator.serviceWorker.register('./sw.js').catch(() => {});
+      const hadController = !!navigator.serviceWorker.controller;
+      let swReloading = false;
+      navigator.serviceWorker.addEventListener('controllerchange', () => {
+        if (!hadController || swReloading) return;
+        const activeTag = (document.activeElement && document.activeElement.tagName || '').toUpperCase();
+        if (activeTag === 'INPUT' || activeTag === 'TEXTAREA') return;
+        swReloading = true;
+        window.location.reload();
+      });
+      navigator.serviceWorker.register('./sw.js', { updateViaCache: 'none' }).then((reg) => {
+        document.addEventListener('visibilitychange', () => {
+          if (document.visibilityState === 'visible') {
+            const lastUpd = Number(sessionStorage.getItem('forfex_sw_upd_ts') || 0);
+            if (Date.now() - lastUpd > 10 * 60 * 1000) {
+              sessionStorage.setItem('forfex_sw_upd_ts', String(Date.now()));
+              reg.update().catch(() => {});
+            }
+          }
+        });
+      }).catch(() => {});
     }
 
     const { demoMode } = await window.SalonService.init();

@@ -1781,9 +1781,11 @@
       const inp = $('#adminChatInput');
       const text = (inp.value || '').trim();
       if (!text || !state.activeChatGuestId) return;
+      const targetG = state.guests.find((x) => x.id === state.activeChatGuestId);
+      const hasPush = !!(targetG && (targetG.fcmToken || (Array.isArray(targetG.fcmTokens) && targetG.fcmTokens.length)));
       inp.value = '';
       await window.SalonService.sendChatMessage(state.activeChatGuestId, 'admin', text);
-      showToast('Válasz elküldve!');
+      showToast(hasPush ? 'Válasz elküldve! 🔔' : 'Válasz elküldve! (Nincs Push a vendégnél – belépéskor látja.)');
     };
     $('#adminChatSendBtn').addEventListener('click', sendAdminMsg);
     $('#adminChatInput').addEventListener('keydown', (e) => {
@@ -2105,6 +2107,16 @@
     window.PwaUX.setNavBadge('adminSosNavBadge', pendingSos.length + flashApplicantsCount, pendingSos.length > 0 || flashApplicantsCount > 0);
     window.PwaUX.setNavBadge('adminMsgNavBadge', totalUnreadMsgs, totalUnreadMsgs > 0);
     window.PwaUX.setNavBadge('adminGuestNavBadge', pendingGuests.length, false);
+
+    // Admin Főképernyő ikon jelvény (piros pötty/szám a telefon asztalán!)
+    try {
+      const adminTotal = pendingSos.length + lateToday.length + cancelledAppts.length + totalUnreadMsgs + flashApplicantsCount;
+      if (navigator.setAppBadge && adminTotal > 0) {
+        navigator.setAppBadge(adminTotal).catch(() => {});
+      } else if (navigator.clearAppBadge && adminTotal === 0) {
+        navigator.clearAppBadge().catch(() => {});
+      }
+    } catch (_) {}
   }
 
   function updateAdminPushStatusUI(text) {
@@ -2300,7 +2312,26 @@
     $('#adminSalonTitle').textContent = 'Forfex Admin';
 
     if ('serviceWorker' in navigator) {
-      navigator.serviceWorker.register('./sw.js').catch(() => {});
+      const hadController = !!navigator.serviceWorker.controller;
+      let swReloading = false;
+      navigator.serviceWorker.addEventListener('controllerchange', () => {
+        if (!hadController || swReloading) return;
+        const activeTag = (document.activeElement && document.activeElement.tagName || '').toUpperCase();
+        if (activeTag === 'INPUT' || activeTag === 'TEXTAREA' || activeTag === 'SELECT') return;
+        swReloading = true;
+        window.location.reload();
+      });
+      navigator.serviceWorker.register('./sw.js', { updateViaCache: 'none' }).then((reg) => {
+        document.addEventListener('visibilitychange', () => {
+          if (document.visibilityState === 'visible') {
+            const lastUpd = Number(sessionStorage.getItem('forfex_admin_sw_upd_ts') || 0);
+            if (Date.now() - lastUpd > 10 * 60 * 1000) {
+              sessionStorage.setItem('forfex_admin_sw_upd_ts', String(Date.now()));
+              reg.update().catch(() => {});
+            }
+          }
+        });
+      }).catch(() => {});
     }
 
     if (window.PwaUX) {

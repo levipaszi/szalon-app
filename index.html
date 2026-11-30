@@ -78,6 +78,9 @@
       <!-- Egyszeri, elegáns Árváltozás értesítés (jan. 3-tól az első belépéskor jelenik meg!) -->
       <div id="priceChangeNoticeBox" class="hidden"></div>
 
+      <!-- Csak Androidon megjelenő, egyszeri, elrejthető 4 mp-es akku/értesítés tipp -->
+      <div id="androidBatteryTipBox" class="hidden"></div>
+
       <!-- Frizura-állapot % kártya -->
       <div class="card health-card">
         <div class="health-ring-wrap">
@@ -498,6 +501,10 @@
         <button class="btn btn-ghost btn-block" id="guestTestPushBtn" type="button">
           🧪 Teszt értesítés magamnak (5 mp – zárd be az appot!)
         </button>
+        <div id="modalAndroidBatteryGuide" class="hidden" style="padding:12px;border-radius:12px;border:1px solid var(--border);background:var(--bg-elevated);font-size:0.84rem;line-height:1.45;">
+          <strong>🔋 Biztos értesítések Androidon (0% plusz akku):</strong>
+          <div class="muted mt-1">1. Nyomj hosszan a kezdőképernyőn a <strong>Forfex VIP</strong> (és a <strong>Chrome</strong>) ikonra.<br/>2. Koppints a jobb felső <strong>ⓘ</strong> ikonra → <strong>Akkumulátor</strong>.<br/>3. Válaszd a <strong>Nem korlátozott</strong> (Xiaomi: <em>Nincs korlátozás</em>) opciót!</div>
+        </div>
         <button class="btn btn-ghost btn-block" id="modalRefreshCalendarBtn" type="button">
           🔄 Naptár frissítése most
         </button>
@@ -512,10 +519,10 @@
   <script src="https://www.gstatic.com/firebasejs/10.14.1/firebase-auth-compat.js"></script>
   <script src="https://www.gstatic.com/firebasejs/10.14.1/firebase-firestore-compat.js"></script>
   <script src="https://www.gstatic.com/firebasejs/10.14.1/firebase-messaging-compat.js"></script>
-  <script src="./js/config.js?v=39"></script>
-  <script src="./js/firebase-service.js?v=39"></script>
-  <script src="./js/pwa-ux.js?v=39"></script>
-  <script src="./js/haircare-data.js?v=39"></script>
-  <script src="./js/guest.js?v=39"></script>
+  <script src="./js/config.js?v=40"></script>
+  <script src="./js/firebase-service.js?v=40"></script>
+  <script src="./js/pwa-ux.js?v=40"></script>
+  <script src="./js/haircare-data.js?v=40"></script>
+  <script src="./js/guest.js?v=40"></script>
 </body>
 </html>
