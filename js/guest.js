@@ -1082,19 +1082,44 @@
     if (!msgs.length) {
       thread.innerHTML = '<div class="chat-empty">Írj nyugodtan egy üzenetet (pl. milyen nap és napszak jó neked) – a fodrászod azonnal értesítést kap róla!</div>';
     } else {
-      thread.innerHTML = msgs
+      const adminReadMs = state.guest.adminReadAt ? new Date(state.guest.adminReadAt).getTime() : 0;
+      const unreadForAdmin = Number(state.guest.unreadForAdmin) || 0;
+      const isSeenByAdmin = (m) => {
+        if (m.sender !== 'guest') return false;
+        const msgMs = m.createdAt ? new Date(m.createdAt).getTime() : 0;
+        if (adminReadMs && msgMs) return adminReadMs >= msgMs;
+        return unreadForAdmin === 0;
+      };
+
+      const bubblesHtml = msgs
         .map((m) => {
           const mine = m.sender === 'guest';
           const t = m.createdAt
             ? new Date(m.createdAt).toLocaleString('hu-HU', { month: 'short', day: 'numeric', hour: '2-digit', minute: '2-digit' })
             : '';
+          const ticks = mine ? (isSeenByAdmin(m) ? ' · ✓✓' : ' · ✓') : '';
           return `
             <div class="chat-bubble ${mine ? 'chat-bubble-mine' : 'chat-bubble-theirs'}">
               <div>${esc(m.text)}</div>
-              <div class="chat-time">${esc(t)}</div>
+              <div class="chat-time">${esc(t)}${ticks}</div>
             </div>`;
         })
         .join('');
+
+      const lastMsg = msgs[msgs.length - 1];
+      let receiptFooter = '';
+      if (lastMsg && lastMsg.sender === 'guest') {
+        if (isSeenByAdmin(lastMsg)) {
+          const seenTime = state.guest.adminReadAt
+            ? ' · ' + new Date(state.guest.adminReadAt).toLocaleString('hu-HU', { month: 'short', day: 'numeric', hour: '2-digit', minute: '2-digit' })
+            : '';
+          receiptFooter = `<div class="small" style="text-align:right;color:var(--accent);font-weight:600;padding:2px 4px 0;">👁 Látta${esc(seenTime)}</div>`;
+        } else {
+          receiptFooter = `<div class="small muted" style="text-align:right;padding:2px 4px 0;">✓ Elküldve</div>`;
+        }
+      }
+
+      thread.innerHTML = bubblesHtml + receiptFooter;
       thread.scrollTop = thread.scrollHeight;
     }
   }

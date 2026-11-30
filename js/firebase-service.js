@@ -1375,7 +1375,10 @@
 
   async function markChatRead(guestId, readerRole) {
     if (!guestId) return;
-    const patch = readerRole === 'admin' ? { unreadForAdmin: 0 } : { unreadForGuest: 0 };
+    const nowIso = new Date().toISOString();
+    const patch = readerRole === 'admin'
+      ? { unreadForAdmin: 0, adminReadAt: nowIso }
+      : { unreadForGuest: 0, guestReadAt: nowIso };
     await updateGuest(guestId, patch);
   }
 
@@ -1385,6 +1388,8 @@
       chatMessages: [],
       unreadForAdmin: 0,
       unreadForGuest: 0,
+      adminReadAt: '',
+      guestReadAt: '',
       lastMessagePreview: ''
     });
   }

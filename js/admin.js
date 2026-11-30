@@ -862,6 +862,20 @@
       : withChats
           .map((g) => {
             const unread = Number(g.unreadForAdmin) || 0;
+            const msgs = Array.isArray(g.chatMessages) ? g.chatMessages : [];
+            const lastMsg = msgs.length ? msgs[msgs.length - 1] : null;
+            const lastFromAdmin = lastMsg && lastMsg.sender === 'admin';
+            const guestSeenLast = Boolean(
+              lastFromAdmin && (
+                (g.guestReadAt && lastMsg.createdAt && new Date(g.guestReadAt).getTime() >= new Date(lastMsg.createdAt).getTime()) ||
+                Number(g.unreadForGuest) === 0
+              )
+            );
+            const seenBadge = !unread && lastFromAdmin
+              ? (guestSeenLast
+                  ? '<span class="badge badge-success" title="A vendég elolvasta az üzenetedet">✓✓ Látta</span>'
+                  : '<span class="badge" title="Még nem nyitotta meg a vendég">✓ Elküldve</span>')
+              : '';
             const timeStr = g.lastMessageAt
               ? new Date(g.lastMessageAt).toLocaleString('hu-HU', { month: 'short', day: 'numeric', hour: '2-digit', minute: '2-digit' })
               : '';
@@ -870,7 +884,7 @@
                 <div style="min-width:0;flex:1;">
                   <div class="row-gap">
                     <strong>${esc(g.name)}</strong>
-                    ${unread > 0 ? `<span class="badge badge-danger">${unread} új</span>` : ''}
+                    ${unread > 0 ? `<span class="badge badge-danger">${unread} új</span>` : seenBadge}
                     ${timeStr ? `<span class="small muted">${esc(timeStr)}</span>` : ''}
                   </div>
                   <div class="small muted" style="white-space:nowrap;overflow:hidden;text-overflow:ellipsis;margin-top:2px;">
@@ -1444,19 +1458,44 @@
     if (!msgs.length) {
       thread.innerHTML = '<div class="chat-empty">Még nincs üzenetváltás ezzel a vendéggel.</div>';
     } else {
-      thread.innerHTML = msgs
+      const guestReadMs = g.guestReadAt ? new Date(g.guestReadAt).getTime() : 0;
+      const unreadForGuest = Number(g.unreadForGuest) || 0;
+      const isSeenByGuest = (m) => {
+        if (m.sender !== 'admin') return false;
+        const msgMs = m.createdAt ? new Date(m.createdAt).getTime() : 0;
+        if (guestReadMs && msgMs) return guestReadMs >= msgMs;
+        return unreadForGuest === 0;
+      };
+
+      const bubblesHtml = msgs
         .map((m) => {
           const mine = m.sender === 'admin';
           const t = m.createdAt
             ? new Date(m.createdAt).toLocaleString('hu-HU', { month: 'short', day: 'numeric', hour: '2-digit', minute: '2-digit' })
             : '';
+          const ticks = mine ? (isSeenByGuest(m) ? ' · ✓✓' : ' · ✓') : '';
           return `
             <div class="chat-bubble ${mine ? 'chat-bubble-mine' : 'chat-bubble-theirs'}">
               <div>${esc(m.text)}</div>
-              <div class="chat-time">${esc(t)}</div>
+              <div class="chat-time">${esc(t)}${ticks}</div>
             </div>`;
         })
         .join('');
+
+      const lastMsg = msgs[msgs.length - 1];
+      let receiptFooter = '';
+      if (lastMsg && lastMsg.sender === 'admin') {
+        if (isSeenByGuest(lastMsg)) {
+          const seenTime = g.guestReadAt
+            ? ' · ' + new Date(g.guestReadAt).toLocaleString('hu-HU', { month: 'short', day: 'numeric', hour: '2-digit', minute: '2-digit' })
+            : '';
+          receiptFooter = `<div class="small" style="text-align:right;color:var(--accent);font-weight:600;padding:2px 4px 0;">👁 Látta${esc(seenTime)}</div>`;
+        } else {
+          receiptFooter = `<div class="small muted" style="text-align:right;padding:2px 4px 0;">✓ Elküldve (még nem látta)</div>`;
+        }
+      }
+
+      thread.innerHTML = bubblesHtml + receiptFooter;
       thread.scrollTop = thread.scrollHeight;
     }
   }
