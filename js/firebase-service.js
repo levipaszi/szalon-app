@@ -465,11 +465,13 @@
 
     for (let attempt = 1; attempt <= maxAttempts; attempt++) {
       try {
+        // FONTOS: NE tegyünk keepalive: true-t Google Apps Scripthez, mert Chrome blokkolja a 302-es átirányítást!
         const res = await fetch(global.APP_CONFIG.APPS_SCRIPT_URL, {
           method: 'POST',
+          mode: 'cors',
+          redirect: 'follow',
           headers: { 'Content-Type': 'text/plain;charset=utf-8' },
-          body: bodyStr,
-          keepalive: true
+          body: bodyStr
         });
         if (res.ok) {
           const parsed = await res.json().catch(() => ({ ok: true }));
@@ -1404,24 +1406,25 @@
       await ref.set(patch, { merge: true });
     }
 
-    // Push értesítés a háttérben (nem blokkolja a chat felületet!)
+    // Push értesítés a háttérben (nem blokkolja a chat felületet, de visszaadja a pushPromise-t ellenőrzéshez!)
+    let pushPromise = Promise.resolve({ ok: true, skipped: true });
     if (senderRole === 'guest') {
-      sendPushNotification({
+      pushPromise = sendPushNotification({
         targetRole: 'admin',
         title: `💬 Új üzenet: ${guestName || 'Vendég'}`,
         body: trimmed.slice(0, 120),
         url: './admin.html'
-      }).catch(() => {});
+      }).catch((e) => ({ ok: false, error: String(e) }));
     } else {
-      sendPushNotification({
+      pushPromise = sendPushNotification({
         targetRole: 'guest',
         guestId,
         title: `💬 Válasz érkezett (${global.APP_CONFIG.SALON_NAME})`,
         body: trimmed.slice(0, 120),
         url: './index.html#appointments'
-      }).catch(() => {});
+      }).catch((e) => ({ ok: false, error: String(e) }));
     }
-    return msg;
+    return Object.assign({}, msg, { _pushPromise: pushPromise });
   }
 
   async function markChatRead(guestId, readerRole) {

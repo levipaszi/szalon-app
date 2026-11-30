@@ -1784,8 +1784,23 @@
       const targetG = state.guests.find((x) => x.id === state.activeChatGuestId);
       const hasPush = !!(targetG && (targetG.fcmToken || (Array.isArray(targetG.fcmTokens) && targetG.fcmTokens.length)));
       inp.value = '';
-      await window.SalonService.sendChatMessage(state.activeChatGuestId, 'admin', text);
-      showToast(hasPush ? 'Válasz elküldve! 🔔' : 'Válasz elküldve! (Nincs Push a vendégnél – belépéskor látja.)');
+      const sentObj = await window.SalonService.sendChatMessage(state.activeChatGuestId, 'admin', text);
+      if (!hasPush) {
+        showToast('Válasz elküldve! (Nincs Push a vendégnél – belépéskor látja.)');
+      } else {
+        showToast('Válasz elküldve, Push küldése...');
+        if (sentObj && sentObj._pushPromise) {
+          sentObj._pushPromise.then((pr) => {
+            if (pr && pr.ok && pr.sent) {
+              showToast('🔔 Push sikeresen kiküldve a vendég telefonjára!');
+            } else if (pr && pr.ok && pr.sent === false) {
+              showToast('⚠️ A vendég push tokenje lejárt – belépéskor frissül.');
+            } else {
+              showToast('⚠️ Push továbbítási hiba (ellenőrizd a netet).');
+            }
+          });
+        }
+      }
     };
     $('#adminChatSendBtn').addEventListener('click', sendAdminMsg);
     $('#adminChatInput').addEventListener('keydown', (e) => {
