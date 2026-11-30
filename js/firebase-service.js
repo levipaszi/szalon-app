@@ -408,6 +408,19 @@
     return doClaim();
   }
 
+  async function getMyGuestSession() {
+    if (demoMode || !auth) return null;
+    try {
+      const res = await ensureGuestAuth();
+      const uid = res && res.uid;
+      if (!uid) return null;
+      const snap = await db.collection('guestSessions').doc(uid).get();
+      return snap.exists ? snap.data() : null;
+    } catch (_) {
+      return null;
+    }
+  }
+
   async function signInAdminWithPassword(password) {
     if (demoMode || !auth) return { ok: true, email: getConfiguredAdminEmail() };
     const cleanPass = String(password || '');
@@ -873,6 +886,122 @@
       appts.forEach((doc) => batch.delete(doc.ref));
       await batch.commit();
     } catch (_) {}
+  }
+
+  // Új (pl. Natív Android APK-ra váltó) vendégkérés összevonása egy már létező párosított profillal:
+  // - Megőrzi a célprofil összes időpontját, kulcsszavát, családi csoportját, rutinját és chatjét
+  // - Átveszi az új eszköz authUid-ját, clientType/deviceLabel-jét és natív FCM tokenjét
+  // - Átirányítja a vendég guestSessions/{uid} rekordját a célprofilra, majd törli az ideiglenes duplikátumot!
+  async function mergePendingGuestIntoExisting(pendingGuestId, targetGuestId) {
+    if (!pendingGuestId || !targetGuestId || pendingGuestId === targetGuestId) {
+      return { ok: false, reason: 'Érvénytelen összevonási kijelölés.' };
+    }
+    const nowIso = new Date().toISOString();
+
+    if (demoMode) {
+      const state = loadDemoDB();
+      const pending = state.guests[pendingGuestId];
+      const target = state.guests[targetGuestId];
+      if (!pending || !target) return { ok: false, reason: 'A vendég profil nem található.' };
+      if (pending.clientType) target.clientType = pending.clientType;
+      if (pending.deviceLabel) target.deviceLabel = pending.deviceLabel;
+      if (pending.fcmToken) target.fcmToken = pending.fcmToken;
+      delete state.guests[pendingGuestId];
+      saveDemoDB(state);
+      return { ok: true, targetName: target.name, pendingName: pending.name };
+    }
+
+    const [pendingSnap, targetSnap] = await Promise.all([
+      db.collection('guests').doc(pendingGuestId).get(),
+      db.collection('guests').doc(targetGuestId).get()
+    ]);
+    if (!pendingSnap.exists || !targetSnap.exists) {
+      return { ok: false, reason: 'Az egyik vendég profil már nem létezik.' };
+    }
+    const pending = pendingSnap.data() || {};
+    const target = targetSnap.data() || {};
+
+    // FCM tokenek összefésülése: Natív Androidra váltáskor előnyben részesítjük az új natív tokent (nincs dupla/halott Chrome push!)
+    const pendingTokens = Array.from(
+      new Set([pending.fcmToken].concat(Array.isArray(pending.fcmTokens) ? pending.fcmTokens : []).filter(Boolean))
+    );
+    const targetTokens = Array.from(
+      new Set([target.fcmToken].concat(Array.isArray(target.fcmTokens) ? target.fcmTokens : []).filter(Boolean))
+    );
+    const isSwitchingToNative = pending.clientType === 'native-android' || /natív/i.test(pending.deviceLabel || '');
+
+    let mergedTokens = targetTokens;
+    let mainToken = target.fcmToken || '';
+    if (pendingTokens.length) {
+      if (isSwitchingToNative) {
+        mergedTokens = pendingTokens;
+        mainToken = pendingTokens[pendingTokens.length - 1];
+      } else {
+        mergedTokens = Array.from(new Set(targetTokens.concat(pendingTokens))).slice(-6);
+        mainToken = pendingTokens[pendingTokens.length - 1];
+      }
+    }
+
+    // Chat üzenetek biztonságos összefésülése (ha az új eszközről már írt volna összevonás előtt)
+    const targetMsgs = Array.isArray(target.chatMessages) ? target.chatMessages : [];
+    const pendingMsgs = Array.isArray(pending.chatMessages) ? pending.chatMessages : [];
+    const msgMap = {};
+    targetMsgs.concat(pendingMsgs).forEach((m) => {
+      if (m && m.id) msgMap[m.id] = m;
+    });
+    const mergedMsgs = Object.values(msgMap).sort(
+      (a, b) => new Date(a.createdAt || 0) - new Date(b.createdAt || 0)
+    );
+
+    const targetPatch = {
+      mergedFromDeviceAt: nowIso
+    };
+    if (pending.authUid) targetPatch.authUid = pending.authUid;
+    if (pending.clientType) targetPatch.clientType = pending.clientType;
+    if (pending.deviceLabel) targetPatch.deviceLabel = pending.deviceLabel;
+    if (mainToken) {
+      targetPatch.fcmToken = mainToken;
+      targetPatch.fcmTokens = mergedTokens;
+      targetPatch.fcmUpdatedAt = pending.fcmUpdatedAt || nowIso;
+    }
+    if (pendingMsgs.length) {
+      targetPatch.chatMessages = mergedMsgs;
+      targetPatch.unreadForAdmin = (Number(target.unreadForAdmin) || 0) + (Number(pending.unreadForAdmin) || 0);
+      const lastM = mergedMsgs[mergedMsgs.length - 1];
+      if (lastM) {
+        targetPatch.lastMessageAt = lastM.createdAt || nowIso;
+        targetPatch.lastMessagePreview = String(lastM.text || '').slice(0, 90);
+      }
+    }
+
+    // 1. Célprofil frissítése az új eszköz adataival (authUid + natív token + kliens típus)
+    await db.collection('guests').doc(targetGuestId).set(targetPatch, { merge: true });
+
+    // 2. FONTOS SORREND: A vendég új telefonjának guestSessions/{uid} mutatóját ELŐBB irányítjuk át a célprofilra,
+    //    hogy a régi ideiglenes profil törlésekor azonnal automatikusan átváltson a telefonja!
+    if (pending.authUid) {
+      await db.collection('guestSessions').doc(pending.authUid).set({
+        guestId: targetGuestId,
+        mergedFromGuestId: pendingGuestId,
+        updatedAt: nowIso
+      }, { merge: true });
+    }
+
+    // 3. Ideiglenes duplikátum törlése
+    await db.collection('guests').doc(pendingGuestId).delete();
+
+    // 4. Barátságos értesítés a vendég új appjára
+    if (mainToken) {
+      sendPushNotification({
+        targetRole: 'guest',
+        guestId: targetGuestId,
+        title: '✅ Fiókod összekapcsolva!',
+        body: 'Szuper! Az új alkalmazásod össze lett kapcsolva a meglévő VIP profiloddal és minden időpontoddal.',
+        url: './index.html'
+      }).catch(() => {});
+    }
+
+    return { ok: true, targetName: target.name || 'Vendég', pendingName: pending.name || '' };
   }
 
   function subscribeGuest(guestId, cb) {
@@ -1560,6 +1689,7 @@
     waitForAuthState,
     ensureGuestAuth,
     claimGuestSession,
+    getMyGuestSession,
     isCurrentUserAdmin,
     getAuthEmail,
     signInAdminWithPassword,
@@ -1575,6 +1705,7 @@
     getGuest,
     updateGuest,
     deleteGuest,
+    mergePendingGuestIntoExisting,
     subscribeGuest,
     subscribeAllGuests,
     subscribeGuestAppointments,

@@ -1252,10 +1252,38 @@
     const qNorm = normSearch(state.guestSearchQuery);
     // Párosítási kérések MINDIG láthatóak maradnak a Vendégek fül legfelső részén!
     const pending = state.guests.filter((g) => !g.paired);
-    const paired = state.guests
-      .filter((g) => g.paired && guestMatchesProfileSearch(g, qNorm))
-      .sort((a, b) => a.name.localeCompare(b.name, 'hu'));
+    const allPairedSorted = state.guests
+      .filter((g) => g.paired)
+      .sort((a, b) => (a.name || '').localeCompare(b.name || '', 'hu'));
+    const paired = allPairedSorted.filter((g) => guestMatchesProfileSearch(g, qNorm));
     renderAdminUrgentAlerts();
+
+    const formatShortClientTag = (g) => {
+      const isNative = g.clientType === 'native-android' || (g.deviceLabel && /natív/i.test(g.deviceLabel));
+      if (isNative) return '📲 Natív App';
+      if (g.deviceLabel) return `🌐 ${g.deviceLabel.replace(/\(App\)/i, '(PWA)')}`;
+      return '🌐 PWA';
+    };
+
+    const findBestPairedMatch = (pendingGuest) => {
+      const pNorm = normSearch(pendingGuest.name);
+      if (!pNorm) return null;
+      // 1. Pontos név- vagy kulcsszó-egyezés
+      let hit = allPairedSorted.find((pg) => {
+        if (normSearch(pg.name) === pNorm) return true;
+        const kws = String(pg.calendarKeyword || '').split(/[,;\n]+/).map(normSearch).filter(Boolean);
+        return kws.includes(pNorm);
+      });
+      if (hit) return hit;
+      // 2. Részleges egyezés (legalább 3 karakteres névnél)
+      if (pNorm.length >= 3) {
+        hit = allPairedSorted.find((pg) => {
+          const tNorm = normSearch(pg.name);
+          return tNorm && (tNorm.includes(pNorm) || pNorm.includes(tNorm));
+        });
+      }
+      return hit || null;
+    };
 
     const pendingEl = $('#adminPendingGuests');
     const skipPending = isFocusInside(pendingEl);
@@ -1268,13 +1296,50 @@
         <div class="card card-accent">
           <div class="card-eyebrow">Párosításra vár (${pending.length})</div>
           <h2 class="card-title">Új regisztrált vendégek</h2>
-          <p class="small muted mt-1">Írd be a vendég Google Naptárban használt pontos nevét (vesszővel több név is megadható, pl. „Kovács Zsófi, Zsó”). Csak a teljes, külön írt név egyezik (a „Zsó” nem kapja meg a „Zsolti” időpontokat!).</p>
+          <p class="small muted mt-1">Új vendégnél írd be a Google Naptár nevét és nyomj <strong>Párosítás</strong>ra. Ha egy már meglévő vendéged váltott <strong>Natív Appra</strong> (vagy új telefonra), használd alul az <strong>🔗 Összevonás</strong> gombot — így nem duplikálódik!</p>
           ${pending
-            .map(
-              (g) => `
+            .map((g) => {
+              const isNativePend = g.clientType === 'native-android' || (g.deviceLabel && /natív/i.test(g.deviceLabel));
+              const pendDevBadge = isNativePend
+                ? `<span class="badge badge-success" title="${esc(g.deviceLabel || 'Natív Android App')}">📲 Natív App</span>`
+                : g.deviceLabel
+                  ? `<span class="badge badge-accent">🌐 ${esc(g.deviceLabel.replace(/\(App\)/i, '(PWA)'))}</span>`
+                  : '';
+              const suggested = findBestPairedMatch(g);
+              const mergeBlock = allPairedSorted.length
+                ? `
+                <div style="margin-top:10px;padding:10px 12px;border-radius:12px;border:1px solid ${suggested ? 'rgba(34,197,94,0.45)' : 'var(--border)'};background:${suggested ? 'rgba(34,197,94,0.08)' : 'var(--bg-elevated)'};">
+                  <div class="small" style="font-weight:600;margin-bottom:6px;${suggested ? 'color:#22C55E;' : ''}">
+                    ${
+                      suggested
+                        ? `💡 Meglévő vendég felismerve: „${esc(suggested.name)}” (${esc(formatShortClientTag(suggested))}) — vond össze, hogy ne duplikálódjon!`
+                        : '🔗 Már meglévő vendég váltott alkalmazásra / új telefonra?'
+                    }
+                  </div>
+                  <div class="row-gap">
+                    <select class="select" id="mergeSelect_${g.id}" style="flex:1;min-height:40px;padding:8px 10px;font-size:0.86rem;">
+                      <option value="">Válassz meglévő párosított fiókot...</option>
+                      ${allPairedSorted
+                        .map(
+                          (pg) =>
+                            `<option value="${pg.id}" ${suggested && suggested.id === pg.id ? 'selected' : ''}>${esc(pg.name)} (${esc(formatShortClientTag(pg))})</option>`
+                        )
+                        .join('')}
+                    </select>
+                    <button class="btn ${suggested ? 'btn-success' : 'btn-secondary'} btn-sm" type="button" data-merge-guest="${g.id}" data-pending-name="${esc(g.name)}">
+                      🔗 Összevonás
+                    </button>
+                  </div>
+                </div>`
+                : '';
+
+              return `
               <div class="protocol-step">
                 <div class="row-between">
-                  <strong>${esc(g.name)}</strong>
+                  <div class="row-gap">
+                    <strong>${esc(g.name)}</strong>
+                    ${pendDevBadge}
+                  </div>
                   <span class="badge ${g.gender === 'male' ? 'badge-male' : 'badge-female'}">${g.gender === 'male' ? 'Férfi' : 'Női'}</span>
                 </div>
                 <div class="row-gap mt-1">
@@ -1283,8 +1348,9 @@
                   <button class="btn btn-secondary btn-sm" type="button" data-open-chat="${g.id}" title="Üzenetváltás">💬${Number(g.unreadForAdmin) > 0 ? ' ' + g.unreadForAdmin : ''}</button>
                   <button class="btn btn-ghost btn-sm" type="button" data-delete-guest="${g.id}" data-delete-name="${esc(g.name)}" title="Vendég törlése">🗑</button>
                 </div>
-              </div>`
-            )
+                ${mergeBlock}
+              </div>`;
+            })
             .join('')}
         </div>`;
       } else {
@@ -1509,6 +1575,45 @@
           await window.SalonService.updateGuest(gid, { calendarKeyword: kw, calendarKeywords: kwArr, paired: true });
           showToast(`Párosítva: ${kw}! Naptár szinkronizálása...`);
           window.SalonService.triggerCalendarSync();
+        });
+      });
+
+      pendingEl.querySelectorAll('[data-merge-guest]').forEach((btn) => {
+        btn.addEventListener('click', async () => {
+          const pendingId = btn.dataset.mergeGuest;
+          const pendingName = btn.dataset.pendingName || 'új kérés';
+          const sel = $(`#mergeSelect_${pendingId}`);
+          const targetId = sel ? sel.value : '';
+          if (!targetId) {
+            showToast('Válaszd ki a listából, melyik meglévő vendéggel vonjuk össze!');
+            return;
+          }
+          const targetG = state.guests.find((x) => x.id === targetId);
+          const targetName = (targetG && targetG.name) || 'kiválasztott vendég';
+          if (
+            !window.confirm(
+              `Összevonod „${pendingName}” új eszközét „${targetName}” már párosított fiókjával?\n\n• Minden korábbi időpont, chat, naptár-kulcsszó és családi beállítás megmarad\n• A vendég telefonja automatikusan átvált a meglévő fiókjára\n• Nem jön létre duplikátum`
+            )
+          ) {
+            return;
+          }
+          if (document.activeElement && document.activeElement.blur) document.activeElement.blur();
+          btn.disabled = true;
+          btn.textContent = '⏳...';
+          try {
+            const res = await window.SalonService.mergePendingGuestIntoExisting(pendingId, targetId);
+            if (res && res.ok) {
+              showToast(`✅ Összevonva: ${targetName} mostantól az új appból éri el a meglévő fiókját!`);
+            } else {
+              btn.disabled = false;
+              btn.textContent = '🔗 Összevonás';
+              showToast((res && res.reason) || 'Nem sikerült az összevonás.');
+            }
+          } catch (err) {
+            btn.disabled = false;
+            btn.textContent = '🔗 Összevonás';
+            showToast('Hiba az összevonás során – próbáld újra!');
+          }
         });
       });
 

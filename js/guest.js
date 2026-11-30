@@ -2039,8 +2039,24 @@
 
     let guestLoaded = false;
     let prevUnreadForGuest = 0;
-    window.SalonService.subscribeGuest(state.guestId, (guest) => {
+    let mergeRedirectBusy = false;
+    window.SalonService.subscribeGuest(state.guestId, async (guest) => {
       if (!guest) {
+        if (mergeRedirectBusy) return;
+        mergeRedirectBusy = true;
+        // Ha az Admin összevonta ezt az új eszközt a vendég meglévő VIP profiljával,
+        // a guestSessions/{uid} már a régi profilra mutat -> automatikusan átváltunk rá!
+        try {
+          if (window.SalonService.getMyGuestSession) {
+            const sess = await window.SalonService.getMyGuestSession();
+            if (sess && sess.guestId && sess.guestId !== state.guestId) {
+              localStorage.setItem(GUEST_ID_KEY, sess.guestId);
+              sessionStorage.setItem('forfex_just_merged', '1');
+              window.location.reload();
+              return;
+            }
+          }
+        } catch (_) {}
         localStorage.removeItem(GUEST_ID_KEY);
         setupOnboarding();
         return;
@@ -2347,13 +2363,37 @@
     }
 
     if (!state.guestId) {
+      // Ha még nincs helyi guestId (vagy törlődött), ellenőrizzük, hátha ehhez az eszközhöz már van összevont session!
+      if (!demoMode && window.SalonService.getMyGuestSession) {
+        const sess = await window.SalonService.getMyGuestSession();
+        if (sess && sess.guestId) {
+          state.guestId = sess.guestId;
+          localStorage.setItem(GUEST_ID_KEY, sess.guestId);
+        }
+      }
+    }
+
+    if (!state.guestId) {
       showInstallGateOrOnboarding();
     } else {
       if (!demoMode) {
-        await window.SalonService.claimGuestSession(state.guestId);
+        const claimRes = await window.SalonService.claimGuestSession(state.guestId);
+        if (claimRes && (claimRes.missing || claimRes.mismatch) && window.SalonService.getMyGuestSession) {
+          const sess = await window.SalonService.getMyGuestSession();
+          if (sess && sess.guestId && sess.guestId !== state.guestId) {
+            state.guestId = sess.guestId;
+            localStorage.setItem(GUEST_ID_KEY, sess.guestId);
+            await window.SalonService.claimGuestSession(state.guestId);
+            sessionStorage.setItem('forfex_just_merged', '1');
+          }
+        }
       }
       // Azonnali feliratkozás (offline Firestore cache-ből 10ms alatt rajzol!)
       startSubscriptions();
+      if (sessionStorage.getItem('forfex_just_merged') === '1') {
+        sessionStorage.removeItem('forfex_just_merged');
+        showToast('✅ Fiókod összekapcsolva a meglévő VIP profiloddal és időpontjaiddal!');
+      }
     }
   }
 
