@@ -428,7 +428,8 @@
       const res = await fetch(global.APP_CONFIG.APPS_SCRIPT_URL, {
         method: 'POST',
         headers: { 'Content-Type': 'text/plain;charset=utf-8' },
-        body: JSON.stringify(body)
+        body: JSON.stringify(body),
+        keepalive: true
       });
       if (!res.ok) return { ok: false, status: res.status };
       return await res.json().catch(() => ({ ok: true }));
@@ -565,6 +566,17 @@
         const title = (payload.notification && payload.notification.title) || (payload.data && payload.data.title) || 'Forfex VIP';
         const body = (payload.notification && payload.notification.body) || (payload.data && payload.data.body) || '';
         cb({ title, body, raw: payload });
+      });
+    }
+    if ('serviceWorker' in navigator) {
+      navigator.serviceWorker.addEventListener('message', (event) => {
+        if (event.data && event.data.type === 'FORFEX_PUSH') {
+          cb({
+            title: event.data.title || 'Forfex VIP',
+            body: event.data.body || '',
+            raw: event.data
+          });
+        }
       });
     }
   }

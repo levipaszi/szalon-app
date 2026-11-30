@@ -1,13 +1,12 @@
 /* ==========================================================================
-   Atelier Szalon – Egységes PWA + Firebase Cloud Messaging Service Worker
-   Egyetlen Service Worker kezeli az offline gyorsítótárat ÉS a háttérben
-   érkező Push értesítéseket, így soha nem írják felül egymást!
+   Forfex VIP & Admin – Natív, Külső Függőségmentes PWA + Web Push Service Worker
+   - 0 külső importScripts() -> hideg háttér-ébredéskor 2ms alatt lefut!
+   - Natív push eseménykezelő: Android Chrome, Samsung Internet és iOS Safari
+     eszközökön is biztosan megjeleníti a rendszerértesítést (soha nem vonja
+     vissza az iOS a push feliratkozást!).
    ========================================================================== */
 
-importScripts('https://www.gstatic.com/firebasejs/10.14.1/firebase-app-compat.js');
-importScripts('https://www.gstatic.com/firebasejs/10.14.1/firebase-messaging-compat.js');
-
-const CACHE_NAME = 'forfex-vip-v2.4.2';
+const CACHE_NAME = 'forfex-vip-v2.5.0';
 const APP_SHELL = [
   './',
   './index.html',
@@ -30,62 +29,92 @@ const APP_SHELL = [
   './icons/admin-512.png'
 ];
 
-const FIREBASE_SW_CONFIG = {
-  apiKey: 'AIzaSyCWBtRZiNMzDgbRoRWa22E-FZv8CDBFEDY',
-  authDomain: 'szalon-app-1d656.firebaseapp.com',
-  projectId: 'szalon-app-1d656',
-  storageBucket: 'szalon-app-1d656.firebasestorage.app',
-  messagingSenderId: '49793984267',
-  appId: '1:49793984267:web:664ce0fb23bc060888e40e'
-};
-
-// ---------------- HÁTTÉR PUSH (FCM) KEZELÉS ----------------
-if (typeof firebase !== 'undefined' && FIREBASE_SW_CONFIG.apiKey) {
+// ---------------- NATÍV HÁTTÉR PUSH (FCM WEB PUSH) KEZELÉS ----------------
+self.addEventListener('push', (event) => {
+  let payload = {};
   try {
-    if (!firebase.apps.length) {
-      firebase.initializeApp(FIREBASE_SW_CONFIG);
+    if (event.data) {
+      payload = event.data.json();
     }
-    const messaging = firebase.messaging();
+  } catch (_) {
+    try {
+      payload = { data: { body: event.data ? event.data.text() : '' } };
+    } catch (__) {
+      payload = {};
+    }
+  }
 
-    messaging.onBackgroundMessage((payload) => {
-      // Ha a szerver csak data mezőt küld (vagy saját kézbesítés kell), itt jelenítjük meg
-      if (payload.notification) return;
+  const data = payload.data || {};
+  const notif = payload.notification || {};
+  const title = data.title || notif.title || 'Forfex VIP';
+  const body = data.body || notif.body || 'Új értesítésed érkezett!';
+  const targetUrl =
+    data.url ||
+    (payload.fcmOptions && payload.fcmOptions.link) ||
+    'https://levipaszi.github.io/szalon-app/index.html';
+  const icon =
+    data.icon ||
+    notif.icon ||
+    (targetUrl.includes('admin')
+      ? 'https://levipaszi.github.io/szalon-app/icons/admin-192.png'
+      : 'https://levipaszi.github.io/szalon-app/icons/guest-192.png');
 
-      const data = payload.data || {};
-      const title = data.title || 'Forfex VIP';
-      const body = data.body || 'Új értesítésed érkezett!';
-      const targetUrl = data.url || 'https://levipaszi.github.io/szalon-app/index.html';
-      const icon = targetUrl.includes('admin')
-        ? './icons/admin-192.png'
-        : './icons/guest-192.png';
+  const isUrgent = /sos|késés|villám|változott|1 óra|teszt|válasz|üzenet|lemondás/i.test(`${title} ${body}`);
+  const tag =
+    data.tag ||
+    (/sos/i.test(title)
+      ? 'forfex-sos-' + Date.now()
+      : 'forfex-msg-' + Date.now());
 
-      const isUrgent = /sos|késés|villám|változott|1 óra|teszt|válasz|üzenet/i.test(`${title} ${body}`);
-      const tag = /sos/i.test(title)
-        ? 'atelier-sos'
-        : /késés/i.test(title)
-          ? 'atelier-late'
-          : /villám/i.test(title)
-            ? 'atelier-flash'
-            : 'atelier-notice-' + Date.now();
+  const fullOpts = {
+    body,
+    icon,
+    badge: icon,
+    tag,
+    renotify: true,
+    requireInteraction: true,
+    silent: false,
+    vibrate: isUrgent ? [320, 120, 320, 120, 500] : [200, 100, 200],
+    data: { url: targetUrl }
+  };
 
-      const opts = {
-        body,
-        icon,
-        badge: icon,
-        tag,
-        renotify: true,
-        requireInteraction: true,
-        silent: false,
-        vibrate: isUrgent ? [320, 120, 320, 120, 500] : [200, 100, 200],
-        data: { url: targetUrl }
-      };
-      // Egyes böngészők (pl. régebbi Samsung Internet / iOS) elutasítják az actions mezőt -> biztonságos fallback
-      self.registration
-        .showNotification(title, Object.assign({}, opts, { actions: [{ action: 'open', title: 'Megnyitás most' }] }))
-        .catch(() => self.registration.showNotification(title, opts));
-    });
-  } catch (_) {}
-}
+  // Minimális, iOS Safari + minden régebbi böngésző kompatibilis fallback opciók
+  const safeMinimalOpts = {
+    body,
+    icon,
+    tag,
+    data: { url: targetUrl }
+  };
+
+  event.waitUntil(
+    (async () => {
+      // Ha nyitva van az app az előtérben, értesítsük az ablakot is (hang/rezgés/popup)
+      try {
+        const list = await self.clients.matchAll({ type: 'window', includeUncontrolled: true });
+        list.forEach((client) => {
+          if (client.visibilityState === 'visible') {
+            client.postMessage({ type: 'FORFEX_PUSH', title, body, url: targetUrl });
+          }
+        });
+      } catch (_) {}
+
+      // MINDIG megjelenítjük a rendszerértesítést (iOS Safari kötelezően megköveteli,
+      // különben 3 néma push után visszavonja a feliratkozást!).
+      try {
+        await self.registration.showNotification(
+          title,
+          Object.assign({}, fullOpts, { actions: [{ action: 'open', title: 'Megnyitás' }] })
+        );
+      } catch (_) {
+        try {
+          await self.registration.showNotification(title, fullOpts);
+        } catch (__) {
+          await self.registration.showNotification(title, safeMinimalOpts);
+        }
+      }
+    })()
+  );
+});
 
 // ---------------- OFFLINE PWA GYORSÍTÓTÁR ----------------
 self.addEventListener('install', (event) => {
@@ -123,8 +152,8 @@ self.addEventListener('fetch', (event) => {
     url.pathname.endsWith('.html') ||
     url.pathname.endsWith('/');
 
-  // HTML -> Network-First (mindig a legfrissebb ?v=XX verziót kapja!)
-  // CSS/JS/Ikonok -> Stale-While-Revalidate (2ms-os azonnali betöltés mobilon!)
+  // HTML -> Network-First no-cache (mindig a legfrissebb ?v=XX verziót kapja!)
+  // CSS/JS/Ikonok -> Stale-While-Revalidate (azonnali betöltés mobilon!)
   if (isHtml) {
     event.respondWith(
       fetch(event.request, { cache: 'no-cache' })
@@ -161,20 +190,25 @@ self.addEventListener('notificationclick', (event) => {
   event.notification.close();
   const targetUrl =
     (event.notification.data && event.notification.data.url) ||
-    (event.notification.data && event.notification.data.FCM_MSG && event.notification.data.FCM_MSG.data && event.notification.data.FCM_MSG.data.url) ||
-    './index.html';
+    'https://levipaszi.github.io/szalon-app/index.html';
 
   event.waitUntil(
     clients.matchAll({ type: 'window', includeUncontrolled: true }).then((windowClients) => {
-      for (const client of windowClients) {
-        if ('focus' in client) {
-          client.navigate(targetUrl).catch(() => {});
+      const wantAdmin = targetUrl.includes('admin');
+      for (let i = 0; i < windowClients.length; i++) {
+        const client = windowClients[i];
+        const isAdminClient = client.url.includes('admin');
+        if (isAdminClient === wantAdmin && 'focus' in client) {
+          if (client.navigate && targetUrl.includes('#') && client.url !== targetUrl) {
+            try { client.navigate(targetUrl); } catch (_) {}
+          }
           return client.focus();
         }
       }
       if (clients.openWindow) {
         return clients.openWindow(targetUrl);
       }
+      return undefined;
     })
   );
 });
