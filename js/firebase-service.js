@@ -299,6 +299,34 @@
     }
   }
 
+  function detectDeviceLabel() {
+    try {
+      const ua = navigator.userAgent || '';
+      const isStandalone =
+        (window.matchMedia && window.matchMedia('(display-mode: standalone)').matches) ||
+        window.navigator.standalone === true;
+
+      let os = 'Asztali';
+      if (/iphone/i.test(ua)) os = 'iPhone';
+      else if (/ipad/i.test(ua)) os = 'iPad';
+      else if (/android/i.test(ua)) os = 'Android';
+      else if (/windows/i.test(ua)) os = 'Windows';
+      else if (/mac os/i.test(ua)) os = 'Mac';
+
+      let browser = '';
+      if (/samsungbrowser/i.test(ua)) browser = 'Samsung';
+      else if (/edg|edga|edgios/i.test(ua)) browser = 'Edge';
+      else if (/firefox|fxios/i.test(ua)) browser = 'Firefox';
+      else if (/crios|chrome/i.test(ua)) browser = 'Chrome';
+      else if (/safari/i.test(ua)) browser = 'Safari';
+
+      const mode = isStandalone ? 'App' : 'Böngésző';
+      return browser ? `${os} · ${browser} (${mode})` : `${os} (${mode})`;
+    } catch (_) {
+      return '';
+    }
+  }
+
   async function claimGuestSession(guestId) {
     if (demoMode || !auth || !guestId) return { ok: true };
     const res = await ensureGuestAuth();
@@ -314,10 +342,18 @@
         const snap = await db.collection('guests').doc(guestId).get();
         if (!snap.exists) return { ok: true, missing: true };
         const data = snap.data() || {};
+        const devLabel = detectDeviceLabel();
+        const guestPatch = {};
         if (!data.authUid) {
-          await db.collection('guests').doc(guestId).set({ authUid: uid }, { merge: true });
+          guestPatch.authUid = uid;
         } else if (data.authUid !== uid) {
           return { ok: false, mismatch: true };
+        }
+        if (devLabel && data.deviceLabel !== devLabel) {
+          guestPatch.deviceLabel = devLabel;
+        }
+        if (Object.keys(guestPatch).length) {
+          await db.collection('guests').doc(guestId).set(guestPatch, { merge: true });
         }
         await db.collection('guestSessions').doc(uid).set({
           guestId,
@@ -494,7 +530,8 @@
         await db.collection('guests').doc(guestId).set({
           fcmToken: token,
           fcmTokens: firebase.firestore.FieldValue.arrayUnion(token),
-          fcmUpdatedAt: new Date().toISOString()
+          fcmUpdatedAt: new Date().toISOString(),
+          deviceLabel: detectDeviceLabel()
         }, { merge: true });
       }
     }

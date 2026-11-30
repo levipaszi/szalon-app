@@ -1274,6 +1274,10 @@
                   const pushBadge = tokenCount > 0
                     ? `<span class="badge badge-success" title="Háttér Push értesítés aktív">🔔 Push (${tokenCount})</span>`
                     : `<span class="badge" title="Még nincs bekapcsolva a push értesítés ennél a vendégnél">🔕 Nincs push</span>`;
+                  const isRiskyDevice = g.deviceLabel && /samsung|böngésző/i.test(g.deviceLabel);
+                  const deviceBadge = g.deviceLabel
+                    ? `<span class="badge ${isRiskyDevice ? 'badge-danger' : ''}" title="Utoljára használt eszköz / böngésző">${isRiskyDevice ? '⚠️' : '📱'} ${esc(g.deviceLabel)}</span>`
+                    : '';
 
                   return `
                   <div class="disclosure ${isOpen ? 'open' : ''}" id="guestEdit_${g.id}">
@@ -1283,6 +1287,7 @@
                         <span>${esc(g.name)}</span>
                         <span class="badge">📅 ${futureAppts.length}</span>
                         ${pushBadge}
+                        ${deviceBadge}
                         ${g.familyGroupId ? `<span class="badge badge-accent">👨‍👩‍👧 ${esc(g.familyGroupName || 'Család')}</span>` : ''}
                         ${Number(g.unreadForAdmin) > 0 ? `<span class="badge badge-danger">💬 ${g.unreadForAdmin} új</span>` : ''}
                       </span>
