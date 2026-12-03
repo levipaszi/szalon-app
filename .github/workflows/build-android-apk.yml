@@ -55,7 +55,7 @@ jobs:
       - name: Build signed Release APK(s)
         working-directory: android-app
         env:
-          VARIANT: ${{ github.event.inputs.variant || 'admin' }}
+          VARIANT: ${{ github.event.inputs.variant || 'both' }}
         run: |
           if [ "$VARIANT" = "both" ]; then
             gradle assembleGuestRelease assembleAdminRelease --no-daemon
@@ -67,7 +67,7 @@ jobs:
 
       - name: Copy APK(s) with clean filenames
         env:
-          VARIANT: ${{ github.event.inputs.variant || 'admin' }}
+          VARIANT: ${{ github.event.inputs.variant || 'both' }}
         run: |
           mkdir -p dist
           if [ "$VARIANT" = "both" ] || [ "$VARIANT" = "guest" ]; then

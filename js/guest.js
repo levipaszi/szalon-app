@@ -272,6 +272,57 @@
       'END:VCALENDAR'
     ].join('\r\n');
 
+    // 1. Natív Android APK: közvetlen Samsung Naptár / alapértelmezett naptár app megnyitása!
+    const isNative = !!(window.SalonService && window.SalonService.isNativeAndroidApp && window.SalonService.isNativeAndroidApp());
+    if (isNative) {
+      const first = appts[0];
+      const firstSummary = first.title ? `${salon} – ${first.title}` : `${salon} – Fodrászat időpont`;
+      const firstStartMs = new Date(first.startIso).getTime();
+      const firstEndMs = first.endIso
+        ? new Date(first.endIso).getTime()
+        : firstStartMs + (first.durationMin || 60) * 60000;
+
+      if (appts.length === 1 && window.ForfexNative && typeof window.ForfexNative.addToCalendar === 'function') {
+        const ok = window.ForfexNative.addToCalendar(
+          firstSummary,
+          'Forfex VIP fodrászati időpont',
+          firstStartMs,
+          firstEndMs
+        );
+        if (ok) {
+          showToast('📅 Naptár megnyitva – koppints a Mentés gombra!');
+          return;
+        }
+      }
+
+      if (window.ForfexNative && typeof window.ForfexNative.openIcsInCalendar === 'function') {
+        const okIcs = window.ForfexNative.openIcsInCalendar(ics, filename || 'forfex-idopontok.ics');
+        if (okIcs) {
+          showToast('📅 Naptár megnyitva – koppints a Mentés / Importálás gombra!');
+          return;
+        }
+        // Ha a telefonon nincs .ics megnyitó, 1 időpontot natív INSERT-tel nyitunk meg
+        if (typeof window.ForfexNative.addToCalendar === 'function') {
+          const okSingle = window.ForfexNative.addToCalendar(
+            firstSummary,
+            'Forfex VIP fodrászati időpont',
+            firstStartMs,
+            firstEndMs
+          );
+          if (okSingle) {
+            showToast('📅 Naptár megnyitva – koppints a Mentés gombra!');
+            return;
+          }
+        }
+      }
+
+      // Régebbi (v1.0.0) natív APK fallback: ne dőljön be néma blob letöltésnek, nyissa meg a Google Naptár külső linket!
+      window.location.href = buildGoogleCalendarUrl(first);
+      showToast('📅 Naptár megnyitva! (Közvetlen Samsung Naptárhoz frissítsd a Forfex VIP appot!)');
+      return;
+    }
+
+    // 2. Böngésző / iPhone Safari PWA: standard .ics letöltés
     const blob = new Blob([ics], { type: 'text/calendar;charset=utf-8' });
     const url = URL.createObjectURL(blob);
     const link = document.createElement('a');
@@ -2258,26 +2309,40 @@
     if (savedTheme) applyTheme(savedTheme);
 
     if ('serviceWorker' in navigator) {
-      const hadController = !!navigator.serviceWorker.controller;
-      let swReloading = false;
-      navigator.serviceWorker.addEventListener('controllerchange', () => {
-        if (!hadController || swReloading) return;
-        const activeTag = (document.activeElement && document.activeElement.tagName || '').toUpperCase();
-        if (activeTag === 'INPUT' || activeTag === 'TEXTAREA') return;
-        swReloading = true;
-        window.location.reload();
-      });
-      navigator.serviceWorker.register('./sw.js', { updateViaCache: 'none' }).then((reg) => {
-        document.addEventListener('visibilitychange', () => {
-          if (document.visibilityState === 'visible') {
-            const lastUpd = Number(sessionStorage.getItem('forfex_sw_upd_ts') || 0);
-            if (Date.now() - lastUpd > 10 * 60 * 1000) {
-              sessionStorage.setItem('forfex_sw_upd_ts', String(Date.now()));
-              reg.update().catch(() => {});
-            }
-          }
+      const isNativeAndroid =
+        !!(window.ForfexNative && window.ForfexNative.isNativeAndroid && window.ForfexNative.isNativeAndroid()) ||
+        /ForfexNativeAndroid/i.test(navigator.userAgent || '');
+      if (isNativeAndroid) {
+        // Natív Android APK-ban NEM használunk böngészős Service Workert (a Push natívan jön),
+        // a régi SW-ket kitakarítjuk, hogy Samsung WebView-ban soha ne ragadjon be hibás CSS/JS gyorsítótár!
+        navigator.serviceWorker.getRegistrations().then((regs) => {
+          regs.forEach((r) => r.unregister().catch(() => {}));
+        }).catch(() => {});
+        if (window.caches && caches.keys) {
+          caches.keys().then((ks) => ks.forEach((k) => caches.delete(k).catch(() => {}))).catch(() => {});
+        }
+      } else {
+        const hadController = !!navigator.serviceWorker.controller;
+        let swReloading = false;
+        navigator.serviceWorker.addEventListener('controllerchange', () => {
+          if (!hadController || swReloading) return;
+          const activeTag = (document.activeElement && document.activeElement.tagName || '').toUpperCase();
+          if (activeTag === 'INPUT' || activeTag === 'TEXTAREA') return;
+          swReloading = true;
+          window.location.reload();
         });
-      }).catch(() => {});
+        navigator.serviceWorker.register('./sw.js', { updateViaCache: 'none' }).then((reg) => {
+          document.addEventListener('visibilitychange', () => {
+            if (document.visibilityState === 'visible') {
+              const lastUpd = Number(sessionStorage.getItem('forfex_sw_upd_ts') || 0);
+              if (Date.now() - lastUpd > 10 * 60 * 1000) {
+                sessionStorage.setItem('forfex_sw_upd_ts', String(Date.now()));
+                reg.update().catch(() => {});
+              }
+            }
+          });
+        }).catch(() => {});
+      }
     }
 
     const { demoMode } = await window.SalonService.init();

@@ -6,7 +6,7 @@
      vissza az iOS a push feliratkozást!).
    ========================================================================== */
 
-const CACHE_NAME = 'forfex-vip-v2.6.5';
+const CACHE_NAME = 'forfex-vip-v2.7.0';
 const APP_SHELL = [
   './',
   './index.html',
@@ -144,12 +144,12 @@ self.addEventListener('fetch', (event) => {
   if (event.request.method !== 'GET') return;
   const url = new URL(event.request.url);
 
+  // Csak saját origin fájlokat gyorsítótárazunk (Firebase, Google Fonts, Apps Script stb. közvetlenül menjen!)
+  if (url.origin !== self.location.origin) return;
+
   if (
     url.pathname.endsWith('manifest.json') ||
-    url.hostname.includes('firestore.googleapis.com') ||
-    url.hostname.includes('firebase') ||
-    url.hostname.includes('script.google.com') ||
-    url.hostname.includes('script.googleusercontent.com')
+    url.pathname.endsWith('admin-manifest.json')
   ) {
     return;
   }
@@ -160,34 +160,56 @@ self.addEventListener('fetch', (event) => {
     url.pathname.endsWith('/');
 
   // HTML -> Network-First no-cache (mindig a legfrissebb ?v=XX verziót kapja!)
-  // CSS/JS/Ikonok -> Stale-While-Revalidate (azonnali betöltés mobilon!)
   if (isHtml) {
     event.respondWith(
       fetch(event.request, { cache: 'no-cache' })
         .then((res) => {
-          if (res && res.status === 200 && url.origin === self.location.origin) {
+          if (res && res.status === 200) {
             const clone = res.clone();
-            caches.open(CACHE_NAME).then((cache) => cache.put(event.request, clone));
+            caches.open(CACHE_NAME).then((cache) => cache.put(event.request, clone)).catch(() => {});
           }
           return res;
         })
-        .catch(() => caches.match(event.request))
+        .catch(() =>
+          caches.match(event.request, { ignoreSearch: true }).then(
+            (cached) => cached || caches.match('./index.html') || new Response('Offline', { status: 503 })
+          )
+        )
     );
     return;
   }
 
+  // Saját CSS/JS/Ikonok -> pontos találat vagy Network, hálózati hiba esetén ignoreSearch fallback (SOHA nem ad undefined-ot!)
   event.respondWith(
-    caches.match(event.request).then((cached) => {
-      const networkPromise = fetch(event.request)
-        .then((res) => {
-          if (res && res.status === 200 && url.origin === self.location.origin) {
-            const clone = res.clone();
-            caches.open(CACHE_NAME).then((cache) => cache.put(event.request, clone));
-          }
-          return res;
-        })
-        .catch(() => cached);
-      return cached || networkPromise;
+    caches.match(event.request).then((exactCached) => {
+      const fetchAndCache = () =>
+        fetch(event.request)
+          .then((res) => {
+            if (res && res.status === 200) {
+              const clone1 = res.clone();
+              const clone2 = res.clone();
+              const cleanUrl = url.origin + url.pathname;
+              caches.open(CACHE_NAME).then((cache) => {
+                cache.put(event.request, clone1).catch(() => {});
+                if (cleanUrl !== event.request.url) {
+                  cache.put(cleanUrl, clone2).catch(() => {});
+                }
+              }).catch(() => {});
+            }
+            return res;
+          })
+          .catch(() =>
+            exactCached ||
+            caches.match(event.request, { ignoreSearch: true }).then(
+              (fallback) => fallback || new Response('', { status: 503 })
+            )
+          );
+
+      if (exactCached) {
+        fetchAndCache();
+        return exactCached;
+      }
+      return fetchAndCache();
     })
   );
 });

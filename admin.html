@@ -466,10 +466,39 @@
   <script src="https://www.gstatic.com/firebasejs/10.14.1/firebase-auth-compat.js"></script>
   <script src="https://www.gstatic.com/firebasejs/10.14.1/firebase-firestore-compat.js"></script>
   <script src="https://www.gstatic.com/firebasejs/10.14.1/firebase-messaging-compat.js"></script>
-  <script src="./js/config.js?v=45"></script>
-  <script src="./js/firebase-service.js?v=45"></script>
-  <script src="./js/pwa-ux.js?v=45"></script>
-  <script src="./js/qrcode-gen.js?v=45"></script>
-  <script src="./js/admin.js?v=45"></script>
+  <script src="./js/config.js?v=46"></script>
+  <script src="./js/firebase-service.js?v=46"></script>
+  <script src="./js/pwa-ux.js?v=46"></script>
+  <script src="./js/qrcode-gen.js?v=46"></script>
+  <script src="./js/admin.js?v=46"></script>
+  <script>
+    window.addEventListener('load', function () {
+      setTimeout(function () {
+        try {
+          var cssOk = !!getComputedStyle(document.documentElement).getPropertyValue('--bg').trim();
+          var jsOk = typeof window.SalonService !== 'undefined';
+          if ((!cssOk || !jsOk) && !sessionStorage.getItem('forfex_auto_heal_v1')) {
+            sessionStorage.setItem('forfex_auto_heal_v1', '1');
+            var clean = [];
+            if ('serviceWorker' in navigator) {
+              clean.push(navigator.serviceWorker.getRegistrations().then(function (rs) {
+                return Promise.all(rs.map(function (r) { return r.unregister(); }));
+              }).catch(function () {}));
+            }
+            if (window.caches && caches.keys) {
+              clean.push(caches.keys().then(function (ks) {
+                return Promise.all(ks.map(function (k) { return caches.delete(k); }));
+              }).catch(function () {}));
+            }
+            Promise.all(clean).finally(function () {
+              var u = new URL(window.location.href);
+              u.searchParams.set('_r', String(Date.now()));
+              window.location.replace(u.toString());
+            });
+          }
+        } catch (_) {}
+      }, 1500);
+    });
+  </script>
 </body>
 </html>

@@ -10,6 +10,7 @@ import android.content.pm.PackageManager
 import android.net.Uri
 import android.os.Build
 import android.os.Bundle
+import android.provider.CalendarContract
 import android.provider.Settings
 import android.text.InputType
 import android.view.inputmethod.EditorInfo
@@ -17,6 +18,7 @@ import android.view.inputmethod.InputConnection
 import android.webkit.JavascriptInterface
 import android.webkit.ValueCallback
 import android.webkit.WebChromeClient
+import android.webkit.WebResourceError
 import android.webkit.WebResourceRequest
 import android.webkit.WebSettings
 import android.webkit.WebView
@@ -29,7 +31,9 @@ import androidx.biometric.BiometricManager
 import androidx.biometric.BiometricPrompt
 import androidx.core.app.NotificationManagerCompat
 import androidx.core.content.ContextCompat
+import androidx.core.content.FileProvider
 import com.google.firebase.messaging.FirebaseMessaging
+import java.io.File
 
 class ForfexWebView(context: Context) : WebView(context) {
     override fun onCreateInputConnection(outAttrs: EditorInfo): InputConnection? {
@@ -52,6 +56,7 @@ class MainActivity : AppCompatActivity() {
     private var filePathCallback: ValueCallback<Array<Uri>>? = null
     private var cachedFcmToken: String = ""
     private var lastBackPressMs: Long = 0L
+    private var assetRetryDone: Boolean = false
 
     private val notifPermLauncher = registerForActivityResult(
         ActivityResultContracts.RequestPermission()
@@ -123,6 +128,27 @@ class MainActivity : AppCompatActivity() {
                     true
                 } catch (_: Exception) {
                     false
+                }
+            }
+
+            override fun onReceivedError(
+                view: WebView?,
+                request: WebResourceRequest?,
+                error: WebResourceError?
+            ) {
+                super.onReceivedError(view, request, error)
+                val reqUrl = request?.url?.toString() ?: return
+                if (!assetRetryDone &&
+                    reqUrl.startsWith("https://levipaszi.github.io/szalon-app/") &&
+                    (reqUrl.contains(".css") || reqUrl.contains(".js"))
+                ) {
+                    assetRetryDone = true
+                    runOnUiThread {
+                        try {
+                            view?.clearCache(true)
+                            view?.reload()
+                        } catch (_: Exception) {}
+                    }
                 }
             }
 
@@ -289,7 +315,6 @@ class MainActivity : AppCompatActivity() {
 
                     override fun onAuthenticationFailed() {
                         super.onAuthenticationFailed()
-                        // A rendszer automatikusan engedi az újrapróbálkozást
                     }
                 }
                 val prompt = BiometricPrompt(this, executor, callback)
@@ -352,6 +377,49 @@ class MainActivity : AppCompatActivity() {
         @JavascriptInterface
         fun authenticateBiometric(title: String, subtitle: String) {
             launchBiometricPrompt(title, subtitle)
+        }
+
+        @JavascriptInterface
+        fun addToCalendar(title: String, description: String, startMs: Long, endMs: Long): Boolean {
+            return try {
+                val intent = Intent(Intent.ACTION_INSERT).apply {
+                    data = CalendarContract.Events.CONTENT_URI
+                    putExtra(CalendarContract.Events.TITLE, title)
+                    putExtra(CalendarContract.Events.DESCRIPTION, description)
+                    putExtra(CalendarContract.EXTRA_EVENT_BEGIN_TIME, startMs)
+                    putExtra(CalendarContract.EXTRA_EVENT_END_TIME, endMs)
+                    addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+                }
+                startActivity(intent)
+                true
+            } catch (_: Exception) {
+                false
+            }
+        }
+
+        @JavascriptInterface
+        fun openIcsInCalendar(icsContent: String, filename: String): Boolean {
+            return try {
+                val calDir = File(cacheDir, "calendar")
+                if (!calDir.exists()) calDir.mkdirs()
+                val safeName = filename.replace(Regex("[^a-zA-Z0-9._-]"), "_").ifBlank { "forfex-idopontok.ics" }
+                val file = File(calDir, safeName)
+                file.writeText(icsContent, Charsets.UTF_8)
+
+                val uri = FileProvider.getUriForFile(
+                    this@MainActivity,
+                    "${packageName}.fileprovider",
+                    file
+                )
+                val intent = Intent(Intent.ACTION_VIEW).apply {
+                    setDataAndType(uri, "text/calendar")
+                    addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION or Intent.FLAG_ACTIVITY_NEW_TASK)
+                }
+                startActivity(intent)
+                true
+            } catch (_: Exception) {
+                false
+            }
         }
 
         @JavascriptInterface

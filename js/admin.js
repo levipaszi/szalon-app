@@ -2581,26 +2581,38 @@
     $('#adminSalonTitle').textContent = 'Forfex Admin';
 
     if ('serviceWorker' in navigator) {
-      const hadController = !!navigator.serviceWorker.controller;
-      let swReloading = false;
-      navigator.serviceWorker.addEventListener('controllerchange', () => {
-        if (!hadController || swReloading) return;
-        const activeTag = (document.activeElement && document.activeElement.tagName || '').toUpperCase();
-        if (activeTag === 'INPUT' || activeTag === 'TEXTAREA' || activeTag === 'SELECT') return;
-        swReloading = true;
-        window.location.reload();
-      });
-      navigator.serviceWorker.register('./sw.js', { updateViaCache: 'none' }).then((reg) => {
-        document.addEventListener('visibilitychange', () => {
-          if (document.visibilityState === 'visible') {
-            const lastUpd = Number(sessionStorage.getItem('forfex_admin_sw_upd_ts') || 0);
-            if (Date.now() - lastUpd > 10 * 60 * 1000) {
-              sessionStorage.setItem('forfex_admin_sw_upd_ts', String(Date.now()));
-              reg.update().catch(() => {});
-            }
-          }
+      const isNativeAndroid =
+        !!(window.ForfexNative && window.ForfexNative.isNativeAndroid && window.ForfexNative.isNativeAndroid()) ||
+        /ForfexNativeAndroid/i.test(navigator.userAgent || '');
+      if (isNativeAndroid) {
+        navigator.serviceWorker.getRegistrations().then((regs) => {
+          regs.forEach((r) => r.unregister().catch(() => {}));
+        }).catch(() => {});
+        if (window.caches && caches.keys) {
+          caches.keys().then((ks) => ks.forEach((k) => caches.delete(k).catch(() => {}))).catch(() => {});
+        }
+      } else {
+        const hadController = !!navigator.serviceWorker.controller;
+        let swReloading = false;
+        navigator.serviceWorker.addEventListener('controllerchange', () => {
+          if (!hadController || swReloading) return;
+          const activeTag = (document.activeElement && document.activeElement.tagName || '').toUpperCase();
+          if (activeTag === 'INPUT' || activeTag === 'TEXTAREA' || activeTag === 'SELECT') return;
+          swReloading = true;
+          window.location.reload();
         });
-      }).catch(() => {});
+        navigator.serviceWorker.register('./sw.js', { updateViaCache: 'none' }).then((reg) => {
+          document.addEventListener('visibilitychange', () => {
+            if (document.visibilityState === 'visible') {
+              const lastUpd = Number(sessionStorage.getItem('forfex_admin_sw_upd_ts') || 0);
+              if (Date.now() - lastUpd > 10 * 60 * 1000) {
+                sessionStorage.setItem('forfex_admin_sw_upd_ts', String(Date.now()));
+                reg.update().catch(() => {});
+              }
+            }
+          });
+        }).catch(() => {});
+      }
     }
 
     if (window.PwaUX) {
