@@ -9,14 +9,14 @@ on:
   workflow_dispatch:
     inputs:
       variant:
-        description: 'Melyik APK épüljön? (admin | guest | both)'
+        description: 'Melyik APK épüljön? (both | admin | guest)'
         required: false
-        default: 'admin'
+        default: 'both'
         type: choice
         options:
+          - both
           - admin
           - guest
-          - both
 
 permissions:
   contents: write
@@ -39,16 +39,24 @@ jobs:
         with:
           gradle-version: '8.7'
 
-      - name: Generate signing keystore if missing
+      - name: Load permanent signing keystore from GitHub Secrets
         working-directory: android-app/app
+        env:
+          KEYSTORE_B64: ${{ secrets.FORFEX_KEYSTORE_BASE64 }}
+          KEYSTORE_PASS: ${{ secrets.FORFEX_KEYSTORE_PASS || 'ForfexVip2026!' }}
         run: |
-          if [ ! -f forfex-release.jks ]; then
+          if [ -n "$KEYSTORE_B64" ]; then
+            printf '%s' "$KEYSTORE_B64" | tr -d '\r\n ' | base64 --decode > forfex-release.jks
+            keytool -list -keystore forfex-release.jks -storepass "$KEYSTORE_PASS" | head -n 10
+            echo "PERMANENT_KEYSTORE_LOADED=OK"
+          else
+            echo "WARNING: FORFEX_KEYSTORE_BASE64 secret not set yet, generating temporary keystore."
             keytool -genkeypair -v \
               -keystore forfex-release.jks \
               -alias forfex \
               -keyalg RSA -keysize 2048 -validity 10000 \
-              -storepass "ForfexVip2026!" \
-              -keypass "ForfexVip2026!" \
+              -storepass "$KEYSTORE_PASS" \
+              -keypass "$KEYSTORE_PASS" \
               -dname "CN=Forfex Szalon, OU=Szalon, O=Forfex, L=Budapest, C=HU"
           fi
 
@@ -56,6 +64,9 @@ jobs:
         working-directory: android-app
         env:
           VARIANT: ${{ github.event.inputs.variant || 'admin' }}
+          KEYSTORE_PASS: ${{ secrets.FORFEX_KEYSTORE_PASS || 'ForfexVip2026!' }}
+          KEY_ALIAS: ${{ secrets.FORFEX_KEY_ALIAS || 'forfex' }}
+          KEY_PASS: ${{ secrets.FORFEX_KEY_PASS || secrets.FORFEX_KEYSTORE_PASS || 'ForfexVip2026!' }}
         run: |
           if [ "$VARIANT" = "both" ]; then
             gradle assembleGuestRelease assembleAdminRelease --no-daemon
