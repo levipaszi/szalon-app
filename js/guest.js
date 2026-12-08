@@ -544,10 +544,13 @@
         grouped[y].push(appt);
       });
       const years = Object.keys(grouped).sort((a, b) => Number(a) - Number(b));
+      const apptById = {};
+      allFuture.forEach((a) => { apptById[a.id] = a; });
       body.innerHTML = `
-        <button class="btn btn-secondary btn-sm btn-block" id="exportAllApptsIcsBtn" type="button" style="margin-bottom:12px;">
+        <button class="btn btn-secondary btn-sm btn-block" id="exportAllApptsIcsBtn" type="button" style="margin-bottom:8px;">
           📅 Összes jövőbeli időpont mentése a telefonom naptárába (${allFuture.length})
         </button>
+        <p class="small muted" style="margin:0 0 12px;text-align:center;">💡 Bármelyik időpontra külön is rákoppintva elmentheted azt az egyet a naptáradba.</p>
         ${years
           .map(
             (year) => `
@@ -556,15 +559,22 @@
               ${grouped[year]
                 .map((a) => {
                   const ownerBadge = getApptOwnerLabel(a);
+                  const timeStr = new Date(a.startIso).toLocaleTimeString('hu-HU', { hour: '2-digit', minute: '2-digit' });
                   return `
-                  <div class="appt-list-item">
+                  <div class="appt-list-item" data-single-cal-row="${esc(a.id)}" style="cursor:pointer;" title="Koppints a naptárba mentéshez">
                     <div style="min-width:0;flex:1;">
                       <div style="font-weight:600;font-size:0.93rem;">${esc(formatHuDateFull(a.startIso))}</div>
                       <div class="small muted">${esc(formatHuTimeRange(a.startIso, a.endIso))} · ${a.durationMin || 60} perc</div>
                       ${a.title ? `<div class="small" style="margin-top:3px;font-weight:500;color:var(--text);">📝 ${esc(a.title)}</div>` : ''}
                       ${ownerBadge ? `<div style="margin-top:4px;"><span class="badge">${esc(ownerBadge)}</span></div>` : ''}
                     </div>
-                    <span class="badge badge-accent">${new Date(a.startIso).toLocaleTimeString('hu-HU', { hour: '2-digit', minute: '2-digit' })}</span>
+                    <div style="display:flex;flex-direction:column;align-items:flex-end;gap:6px;flex-shrink:0;">
+                      <span class="badge badge-accent">${timeStr}</span>
+                      <div style="display:flex;gap:6px;">
+                        <button class="btn btn-secondary btn-sm" type="button" data-single-cal-btn="${esc(a.id)}" style="min-height:32px;padding:4px 9px;font-size:0.78rem;" title="Mentés a saját naptárba">📅 Naptárba</button>
+                        <a class="btn btn-ghost btn-sm" href="${esc(buildGoogleCalendarUrl(a))}" target="_blank" rel="noopener" data-single-gcal="1" style="min-height:32px;padding:4px 8px;font-size:0.78rem;" title="Mentés Google Naptárba">📆</a>
+                      </div>
+                    </div>
                   </div>`;
                 })
                 .join('')}
@@ -576,6 +586,28 @@
       if (exportAllBtn) {
         exportAllBtn.addEventListener('click', () => downloadIcsForAppointments(allFuture, 'forfex-osszes-idopont.ics'));
       }
+      body.querySelectorAll('[data-single-gcal]').forEach((lnk) => {
+        lnk.addEventListener('click', (e) => e.stopPropagation());
+      });
+      body.querySelectorAll('[data-single-cal-btn]').forEach((btn) => {
+        btn.addEventListener('click', (e) => {
+          e.stopPropagation();
+          const appt = apptById[btn.dataset.singleCalBtn];
+          if (appt) {
+            const safeDate = new Date(appt.startIso).toISOString().slice(0, 10);
+            downloadIcsForAppointments([appt], `forfex-idopont-${safeDate}.ics`);
+          }
+        });
+      });
+      body.querySelectorAll('[data-single-cal-row]').forEach((row) => {
+        row.addEventListener('click', () => {
+          const appt = apptById[row.dataset.singleCalRow];
+          if (appt) {
+            const safeDate = new Date(appt.startIso).toISOString().slice(0, 10);
+            downloadIcsForAppointments([appt], `forfex-idopont-${safeDate}.ics`);
+          }
+        });
+      });
     }
   }
 
