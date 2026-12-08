@@ -2500,6 +2500,32 @@
         if (window.caches && caches.keys) {
           caches.keys().then((ks) => ks.forEach((k) => caches.delete(k).catch(() => {}))).catch(() => {});
         }
+        // GitHub Pages 10 perces HTTP cache (max-age=600) megkerülése natív WebView-ban
+        const checkNativeHtmlUpdate = () => {
+          const curScript = document.querySelector('script[src*="js/guest.js?v="]');
+          const curMatch = curScript && curScript.getAttribute('src').match(/\?v=(\d+)/);
+          const curVer = curMatch ? curMatch[1] : '';
+          if (!curVer) return;
+          fetch(`./index.html?_chk=${Date.now()}`, { cache: 'no-store' })
+            .then((r) => (r.ok ? r.text() : ''))
+            .then((html) => {
+              const m = html && html.match(/js\/guest\.js\?v=(\d+)/);
+              const nextVer = m ? m[1] : '';
+              if (nextVer && nextVer !== curVer && sessionStorage.getItem('forfex_native_reloaded_v') !== nextVer) {
+                const activeTag = (document.activeElement && document.activeElement.tagName || '').toUpperCase();
+                if (activeTag === 'INPUT' || activeTag === 'TEXTAREA') return;
+                sessionStorage.setItem('forfex_native_reloaded_v', nextVer);
+                const u = new URL(window.location.href);
+                u.searchParams.set('_v', nextVer);
+                window.location.replace(u.toString());
+              }
+            })
+            .catch(() => {});
+        };
+        setTimeout(checkNativeHtmlUpdate, 1200);
+        document.addEventListener('visibilitychange', () => {
+          if (document.visibilityState === 'visible') checkNativeHtmlUpdate();
+        });
       } else {
         const hadController = !!navigator.serviceWorker.controller;
         let swReloading = false;
