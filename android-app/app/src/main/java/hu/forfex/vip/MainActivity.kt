@@ -3,6 +3,7 @@ package hu.forfex.vip
 import android.Manifest
 import android.annotation.SuppressLint
 import android.content.BroadcastReceiver
+import android.content.ContentValues
 import android.content.Context
 import android.content.Intent
 import android.content.IntentFilter
@@ -10,9 +11,12 @@ import android.content.pm.PackageManager
 import android.net.Uri
 import android.os.Build
 import android.os.Bundle
+import android.os.Environment
 import android.provider.CalendarContract
+import android.provider.MediaStore
 import android.provider.Settings
 import android.text.InputType
+import android.util.Base64
 import android.view.inputmethod.EditorInfo
 import android.view.inputmethod.InputConnection
 import android.webkit.JavascriptInterface
@@ -417,6 +421,57 @@ class MainActivity : AppCompatActivity() {
                 }
                 startActivity(intent)
                 true
+            } catch (_: Exception) {
+                false
+            }
+        }
+
+        @JavascriptInterface
+        fun saveImageToGallery(dataUrl: String, filename: String): Boolean {
+            return try {
+                val commaIdx = dataUrl.indexOf(',')
+                val header = if (commaIdx > 0) dataUrl.substring(0, commaIdx) else ""
+                val b64 = if (commaIdx > 0) dataUrl.substring(commaIdx + 1) else dataUrl
+                val bytes = Base64.decode(b64, Base64.DEFAULT)
+                val isPng = header.contains("image/png", ignoreCase = true) || filename.endsWith(".png", ignoreCase = true)
+                val mime = if (isPng) "image/png" else "image/jpeg"
+                val ext = if (isPng) ".png" else ".jpg"
+                var safeName = filename.replace(Regex("[^a-zA-Z0-9._-]"), "_").ifBlank { "forfex-foto$ext" }
+                if (!safeName.endsWith(".png", ignoreCase = true) && !safeName.endsWith(".jpg", ignoreCase = true) && !safeName.endsWith(".jpeg", ignoreCase = true)) {
+                    safeName += ext
+                }
+
+                if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
+                    val values = ContentValues().apply {
+                        put(MediaStore.Images.Media.DISPLAY_NAME, safeName)
+                        put(MediaStore.Images.Media.MIME_TYPE, mime)
+                        put(MediaStore.Images.Media.RELATIVE_PATH, Environment.DIRECTORY_PICTURES + "/Forfex")
+                        put(MediaStore.Images.Media.IS_PENDING, 1)
+                    }
+                    val resolver = contentResolver
+                    val uri = resolver.insert(MediaStore.Images.Media.EXTERNAL_CONTENT_URI, values) ?: return false
+                    resolver.openOutputStream(uri)?.use { os ->
+                        os.write(bytes)
+                        os.flush()
+                    } ?: return false
+                    values.clear()
+                    values.put(MediaStore.Images.Media.IS_PENDING, 0)
+                    resolver.update(uri, values, null, null)
+                    true
+                } else {
+                    val dir = File(cacheDir, "calendar")
+                    if (!dir.exists()) dir.mkdirs()
+                    val file = File(dir, safeName)
+                    file.writeBytes(bytes)
+                    val uri = FileProvider.getUriForFile(this@MainActivity, "${packageName}.fileprovider", file)
+                    val shareIntent = Intent(Intent.ACTION_SEND).apply {
+                        type = mime
+                        putExtra(Intent.EXTRA_STREAM, uri)
+                        addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
+                    }
+                    startActivity(Intent.createChooser(shareIntent, "Kép mentése / megosztása").addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
+                    true
+                }
             } catch (_: Exception) {
                 false
             }

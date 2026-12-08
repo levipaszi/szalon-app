@@ -553,8 +553,17 @@
                 <span class="disclosure-chevron">▾</span>
               </button>
               <div class="disclosure-body">
-                ${appt.photoDataUrl ? `<img class="photo-preview" src="${appt.photoDataUrl}" alt="Inspiráció" />` : ''}
-                ${appt.photoNote ? `<p class="small mt-1">${esc(appt.photoNote)}</p>` : ''}
+                ${
+                  appt.photoDataUrl
+                    ? `
+                      <img class="photo-preview photo-preview-clickable" src="${appt.photoDataUrl}" alt="Inspiráció" data-zoom-photo="${appt.id}" title="Koppints a nagyításhoz" />
+                      <div class="row-gap mt-2">
+                        <button class="btn btn-secondary btn-sm" style="flex:1;" type="button" data-zoom-photo="${appt.id}">🔍 Belenagyítás</button>
+                        <button class="btn btn-primary btn-sm" style="flex:1;" type="button" data-download-photo="${appt.id}">⬇ Letöltés</button>
+                      </div>`
+                    : ''
+                }
+                ${appt.photoNote ? `<p class="small mt-2">${esc(appt.photoNote)}</p>` : ''}
               </div>
             </div>`
           : '';
@@ -595,6 +604,30 @@
 
     $$('[data-cal-chat]').forEach((btn) => {
       btn.addEventListener('click', () => openAdminChat(btn.dataset.calChat));
+    });
+
+    $$('[data-zoom-photo]').forEach((el) => {
+      el.addEventListener('click', () => {
+        const appt = state.appointments.find((a) => a.id === el.dataset.zoomPhoto);
+        if (!appt || !appt.photoDataUrl) return;
+        const g = gMap[appt.guestId] || {};
+        openPhotoLightbox({
+          dataUrl: appt.photoDataUrl,
+          guestName: g.name || appt.title || 'Vendég',
+          dateLabel: `${formatHuDateFull(appt.startIso)} · ${formatTimeRange(appt.startIso, appt.endIso)}`,
+          note: appt.photoNote || '',
+          filename: buildPhotoFilename(g.name || 'vendeg', appt.startIso)
+        });
+      });
+    });
+
+    $$('[data-download-photo]').forEach((btn) => {
+      btn.addEventListener('click', () => {
+        const appt = state.appointments.find((a) => a.id === btn.dataset.downloadPhoto);
+        if (!appt || !appt.photoDataUrl) return;
+        const g = gMap[appt.guestId] || {};
+        saveDataUrlImage(appt.photoDataUrl, buildPhotoFilename(g.name || 'vendeg', appt.startIso));
+      });
     });
 
     $$('[data-dismiss-late]').forEach((btn) => {
@@ -1405,7 +1438,10 @@
                                 <div class="small muted">${esc(formatTimeRange(a.startIso, a.endIso))} · ${a.durationMin || 60} perc</div>
                                 ${a.title ? `<div class="small" style="margin-top:2px;">📝 ${esc(a.title)}</div>` : ''}
                               </div>
-                              <button class="btn btn-sm btn-secondary" type="button" data-guest-rem="${a.id}" title="Emlékeztető küldése">🔔</button>
+                              <div class="row-gap" style="gap:6px;flex-shrink:0;">
+                                ${a.photoDataUrl ? `<button class="btn btn-sm btn-secondary" type="button" data-guest-photo="${a.id}" title="Inspirációs fotó nagyítása / letöltése">📸</button>` : ''}
+                                <button class="btn btn-sm btn-secondary" type="button" data-guest-rem="${a.id}" title="Emlékeztető küldése">🔔</button>
+                              </div>
                             </div>`;
                         })
                         .join('');
@@ -1512,6 +1548,21 @@
       });
 
       const gMapLocal = guestMap();
+      allEl.querySelectorAll('[data-guest-photo]').forEach((btn) => {
+        btn.addEventListener('click', () => {
+          const appt = state.appointments.find((a) => a.id === btn.dataset.guestPhoto);
+          if (!appt || !appt.photoDataUrl) return;
+          const g = gMapLocal[appt.guestId] || {};
+          openPhotoLightbox({
+            dataUrl: appt.photoDataUrl,
+            guestName: g.name || appt.title || 'Vendég',
+            dateLabel: `${formatHuDateFull(appt.startIso)} · ${formatTimeRange(appt.startIso, appt.endIso)}`,
+            note: appt.photoNote || '',
+            filename: buildPhotoFilename(g.name || 'vendeg', appt.startIso)
+          });
+        });
+      });
+
       allEl.querySelectorAll('[data-guest-rem]').forEach((btn) => {
         btn.addEventListener('click', () => {
           const appt = state.appointments.find((a) => a.id === btn.dataset.guestRem);
@@ -1813,12 +1864,234 @@
     }
   }
 
+  function buildPhotoFilename(guestName, startIso) {
+    const cleanName = String(guestName || 'vendeg')
+      .normalize('NFD')
+      .replace(/[\u0300-\u036f]/g, '')
+      .replace(/[^a-zA-Z0-9]+/g, '-')
+      .replace(/^-+|-+$/g, '')
+      .toLowerCase() || 'vendeg';
+    const dStr = startIso ? new Date(startIso).toISOString().slice(0, 10) : new Date().toISOString().slice(0, 10);
+    return `forfex-inspo-${cleanName}-${dStr}.jpg`;
+  }
+
+  async function saveDataUrlImage(dataUrl, filename) {
+    if (!dataUrl) return;
+    const safeName = filename || 'forfex-kep.jpg';
+
+    // 1. Natív Android APK (v1.3.0+): közvetlen mentés a telefon Galériájába (Pictures/Forfex)
+    if (window.ForfexNative && typeof window.ForfexNative.saveImageToGallery === 'function') {
+      try {
+        const ok = window.ForfexNative.saveImageToGallery(dataUrl, safeName);
+        if (ok) {
+          showToast('✅ Kép elmentve a telefon Galériájába (Forfex mappa)!');
+          return;
+        }
+      } catch (_) {}
+    }
+
+    // 2. DataURL -> Blob átalakítás (böngészők + mobil megosztás tartalék)
+    try {
+      const parts = dataUrl.split(',');
+      const mimeMatch = (parts[0] || '').match(/:(.*?);/);
+      const mime = (mimeMatch && mimeMatch[1]) || 'image/jpeg';
+      const bin = atob(parts[1] || '');
+      const bytes = new Uint8Array(bin.length);
+      for (let i = 0; i < bin.length; i++) bytes[i] = bin.charCodeAt(i);
+      const blob = new Blob([bytes], { type: mime });
+
+      const isNative = !!(window.SalonService && window.SalonService.isNativeAndroidApp && window.SalonService.isNativeAndroidApp());
+      if (isNative) {
+        // Régebbi Admin APK (v1.3.0 előtt): próbáljuk a natív fájl-megosztást, vagy jelezzük az APK frissítést
+        if (navigator.share && navigator.canShare) {
+          const f = new File([blob], safeName, { type: mime });
+          if (navigator.canShare({ files: [f] })) {
+            await navigator.share({ files: [f], title: safeName });
+            return;
+          }
+        }
+        showToast('A közvetlen Galériába mentéshez frissítsd a Forfex Admin appot (v1.3.0)!');
+        return;
+      }
+
+      const url = URL.createObjectURL(blob);
+      const link = document.createElement('a');
+      link.download = safeName;
+      link.href = url;
+      document.body.appendChild(link);
+      link.click();
+      link.remove();
+      setTimeout(() => URL.revokeObjectURL(url), 4000);
+      showToast('Kép letöltve! ✅');
+    } catch (_) {
+      const link = document.createElement('a');
+      link.download = safeName;
+      link.href = dataUrl;
+      link.click();
+    }
+  }
+
   function downloadCanvasPng(canvasId, filename) {
     const canvas = document.getElementById(canvasId);
-    const link = document.createElement('a');
-    link.download = filename;
-    link.href = canvas.toDataURL('image/png');
-    link.click();
+    if (!canvas) return;
+    saveDataUrlImage(canvas.toDataURL('image/png'), filename);
+  }
+
+  // ---------------- TELJES KÉPERNYŐS INSPIRÁCIÓS FOTÓ NAGYÍTÓ (LIGHTBOX) ----------------
+  const photoViewer = {
+    dataUrl: '',
+    filename: '',
+    scale: 1,
+    tx: 0,
+    ty: 0,
+    pinchStartDist: 0,
+    pinchStartScale: 1,
+    dragStartX: 0,
+    dragStartY: 0,
+    dragOriginX: 0,
+    dragOriginY: 0,
+    dragging: false,
+    lastTapAt: 0,
+    bound: false
+  };
+
+  function applyPhotoTransform() {
+    const img = $('#photoLightboxImg');
+    const resetBtn = $('#photoZoomResetBtn');
+    if (photoViewer.scale <= 1.01) {
+      photoViewer.scale = 1;
+      photoViewer.tx = 0;
+      photoViewer.ty = 0;
+    } else {
+      const maxOffset = (photoViewer.scale - 1) * 260;
+      photoViewer.tx = Math.max(-maxOffset, Math.min(maxOffset, photoViewer.tx));
+      photoViewer.ty = Math.max(-maxOffset, Math.min(maxOffset, photoViewer.ty));
+    }
+    if (img) {
+      img.style.transform = `translate3d(${photoViewer.tx}px, ${photoViewer.ty}px, 0) scale(${photoViewer.scale})`;
+    }
+    if (resetBtn) {
+      resetBtn.textContent = `${Math.round(photoViewer.scale * 100)}%`;
+    }
+  }
+
+  function setPhotoScale(nextScale) {
+    photoViewer.scale = Math.max(1, Math.min(4.5, nextScale));
+    applyPhotoTransform();
+  }
+
+  function closePhotoLightbox() {
+    const box = $('#adminPhotoLightbox');
+    if (box) box.classList.add('hidden');
+    photoViewer.scale = 1;
+    photoViewer.tx = 0;
+    photoViewer.ty = 0;
+    applyPhotoTransform();
+  }
+
+  function bindPhotoLightboxEvents() {
+    if (photoViewer.bound) return;
+    photoViewer.bound = true;
+
+    const stage = $('#photoLightboxStage');
+    const closeBtn = $('#closePhotoLightbox');
+    const zoomInBtn = $('#photoZoomInBtn');
+    const zoomOutBtn = $('#photoZoomOutBtn');
+    const zoomResetBtn = $('#photoZoomResetBtn');
+    const dlBtn = $('#photoDownloadBtn');
+
+    if (closeBtn) closeBtn.addEventListener('click', closePhotoLightbox);
+    if (zoomInBtn) zoomInBtn.addEventListener('click', () => setPhotoScale(photoViewer.scale + 0.6));
+    if (zoomOutBtn) zoomOutBtn.addEventListener('click', () => setPhotoScale(photoViewer.scale - 0.6));
+    if (zoomResetBtn) zoomResetBtn.addEventListener('click', () => setPhotoScale(1));
+    if (dlBtn) {
+      dlBtn.addEventListener('click', () => {
+        if (photoViewer.dataUrl) saveDataUrlImage(photoViewer.dataUrl, photoViewer.filename);
+      });
+    }
+
+    if (stage) {
+      const touchDist = (t1, t2) => Math.hypot(t2.clientX - t1.clientX, t2.clientY - t1.clientY);
+
+      stage.addEventListener('touchstart', (e) => {
+        if (e.touches.length === 2) {
+          photoViewer.dragging = false;
+          photoViewer.pinchStartDist = touchDist(e.touches[0], e.touches[1]);
+          photoViewer.pinchStartScale = photoViewer.scale;
+        } else if (e.touches.length === 1) {
+          const now = Date.now();
+          if (now - photoViewer.lastTapAt < 280) {
+            setPhotoScale(photoViewer.scale > 1.2 ? 1 : 2.5);
+            photoViewer.lastTapAt = 0;
+            return;
+          }
+          photoViewer.lastTapAt = now;
+          if (photoViewer.scale > 1.02) {
+            photoViewer.dragging = true;
+            photoViewer.dragStartX = e.touches[0].clientX;
+            photoViewer.dragStartY = e.touches[0].clientY;
+            photoViewer.dragOriginX = photoViewer.tx;
+            photoViewer.dragOriginY = photoViewer.ty;
+          }
+        }
+      }, { passive: true });
+
+      stage.addEventListener('touchmove', (e) => {
+        if (e.touches.length === 2 && photoViewer.pinchStartDist > 0) {
+          e.preventDefault();
+          const dist = touchDist(e.touches[0], e.touches[1]);
+          setPhotoScale(photoViewer.pinchStartScale * (dist / photoViewer.pinchStartDist));
+        } else if (e.touches.length === 1 && photoViewer.dragging) {
+          e.preventDefault();
+          photoViewer.tx = photoViewer.dragOriginX + (e.touches[0].clientX - photoViewer.dragStartX);
+          photoViewer.ty = photoViewer.dragOriginY + (e.touches[0].clientY - photoViewer.dragStartY);
+          applyPhotoTransform();
+        }
+      }, { passive: false });
+
+      stage.addEventListener('touchend', (e) => {
+        if (e.touches.length < 2) photoViewer.pinchStartDist = 0;
+        if (e.touches.length === 0) photoViewer.dragging = false;
+      }, { passive: true });
+
+      stage.addEventListener('wheel', (e) => {
+        e.preventDefault();
+        setPhotoScale(photoViewer.scale + (e.deltaY < 0 ? 0.35 : -0.35));
+      }, { passive: false });
+
+      stage.addEventListener('dblclick', () => {
+        setPhotoScale(photoViewer.scale > 1.2 ? 1 : 2.5);
+      });
+    }
+  }
+
+  function openPhotoLightbox({ dataUrl, guestName, dateLabel, note, filename }) {
+    bindPhotoLightboxEvents();
+    photoViewer.dataUrl = dataUrl;
+    photoViewer.filename = filename || 'forfex-inspiracio.jpg';
+    photoViewer.scale = 1;
+    photoViewer.tx = 0;
+    photoViewer.ty = 0;
+
+    const img = $('#photoLightboxImg');
+    const titleEl = $('#photoLightboxTitle');
+    const metaEl = $('#photoLightboxMeta');
+    const noteEl = $('#photoLightboxNote');
+    if (img) img.src = dataUrl;
+    if (titleEl) titleEl.textContent = `📸 ${guestName || 'Inspirációs fotó'}`;
+    if (metaEl) metaEl.textContent = dateLabel || 'Két ujjal vagy dupla koppintással nagyíthatod';
+    if (noteEl) {
+      if (note) {
+        noteEl.textContent = `„${note}”`;
+        noteEl.classList.remove('hidden');
+      } else {
+        noteEl.textContent = '';
+        noteEl.classList.add('hidden');
+      }
+    }
+    applyPhotoTransform();
+    const box = $('#adminPhotoLightbox');
+    if (box) box.classList.remove('hidden');
   }
 
   function printQrCard(canvasId, title, subtitle) {
@@ -2680,6 +2953,12 @@
     if (window.PwaUX && window.PwaUX.initBackHandler) {
       window.PwaUX.initBackHandler({
         onBack: () => {
+          // 0. Nyitott inspirációs fotó nagyító bezárása
+          const lb = $('#adminPhotoLightbox');
+          if (lb && !lb.classList.contains('hidden')) {
+            closePhotoLightbox();
+            return true;
+          }
           // 1. Nyitott Chat ablak bezárása
           if (state.activeChatGuestId || !$('#adminChatModal').classList.contains('hidden')) {
             $('#adminChatModal').classList.add('hidden');
