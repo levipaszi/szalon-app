@@ -1265,13 +1265,13 @@
       await db.collection('sosRequests').doc(id).set(doc);
     }
 
-    // Push értesítés az Adminnak
-    sendPushNotification({
+    // Push értesítés az Adminnak (await-elve, hogy azonnal bezárt appnál se vesszen el!)
+    await sendPushNotification({
       targetRole: 'admin',
       title: '🚨 Új SOS (4x ár) kérés érkezett!',
       body: `${doc.guestName}: ${doc.serviceName} (${doc.sosPrice.toLocaleString('hu-HU')} Ft) – ${doc.intervalSummary}`,
-      url: './admin.html'
-    });
+      url: './admin.html#flashsos'
+    }).catch(() => {});
     return doc;
   }
 
@@ -1472,12 +1472,12 @@
       }, { merge: true });
     }
 
-    sendPushNotification({
+    await sendPushNotification({
       targetRole: 'admin',
       title: '⚡ Villám-időpont jelentkező!',
       body: `${guest.name} jelentkezett a villám-időpontra.`,
-      url: './admin.html'
-    });
+      url: './admin.html#flashsos'
+    }).catch(() => {});
   }
 
   async function approveFlashApplicant(slotId, winnerGuestId, allApplicantIds) {

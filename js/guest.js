@@ -1709,13 +1709,58 @@
 
     $('#closeDemoBanner').addEventListener('click', () => $('#demoBanner').classList.add('hidden'));
 
-    // Check-in Hangulat & Frissítő
+    // Check-in Hangulat & Frissítő (1.8 mp-es összefűzéssel, hogy hangulat + ital együtt 1 szép push-ban menjen ki!)
+    let checkinPushTimer = null;
+    let pendingCheckinPush = null;
+    const flushCheckinAdminPush = () => {
+      if (checkinPushTimer) {
+        clearTimeout(checkinPushTimer);
+        checkinPushTimer = null;
+      }
+      if (!pendingCheckinPush) return;
+      const info = pendingCheckinPush;
+      pendingCheckinPush = null;
+      const gName = (state.guest && state.guest.name) || 'Vendég';
+      const parts = [];
+      if (info.mood) parts.push(`Hangulat: ${info.mood}`);
+      if (info.drink) parts.push(`Ital: ${info.drink}`);
+      if (!parts.length) return;
+      const title = info.mood && info.drink
+        ? `☕ Check-in igény: ${gName}`
+        : info.drink
+          ? `☕ Ital igény: ${gName}`
+          : `💬 Hangulat beállítva: ${gName}`;
+      const body = `${info.whenLabel ? info.whenLabel + ' · ' : ''}${parts.join(' · ')}`;
+      window.SalonService.sendPushNotification({
+        targetRole: 'admin',
+        title,
+        body,
+        url: './admin.html#calendar'
+      }).catch(() => {});
+    };
+    const scheduleCheckinAdminPush = (appt, field, val) => {
+      const whenLabel = appt && appt.startIso
+        ? `${formatHuDateFull(appt.startIso)} (${formatHuTimeRange(appt.startIso, appt.endIso)})`
+        : '';
+      if (!pendingCheckinPush || pendingCheckinPush.apptId !== (appt && appt.id)) {
+        pendingCheckinPush = { apptId: appt && appt.id, whenLabel, mood: '', drink: '' };
+      }
+      pendingCheckinPush[field] = val;
+      if (checkinPushTimer) clearTimeout(checkinPushTimer);
+      checkinPushTimer = setTimeout(flushCheckinAdminPush, 1800);
+    };
+    document.addEventListener('visibilitychange', () => {
+      if (document.visibilityState === 'hidden') flushCheckinAdminPush();
+    });
+
     $$('#moodChoices .choice-btn').forEach((btn) => {
       btn.addEventListener('click', async () => {
         const { nextAppt } = getNextAndPastAppointments();
         if (!nextAppt) return;
-        await window.SalonService.updateAppointmentMeta(nextAppt.id, { mood: btn.dataset.mood });
-        showToast(`Hangulat mentve: ${btn.dataset.mood}`);
+        const val = btn.dataset.mood;
+        await window.SalonService.updateAppointmentMeta(nextAppt.id, { mood: val });
+        scheduleCheckinAdminPush(nextAppt, 'mood', val);
+        showToast(`Hangulat mentve: ${val}`);
       });
     });
 
@@ -1723,8 +1768,10 @@
       btn.addEventListener('click', async () => {
         const { nextAppt } = getNextAndPastAppointments();
         if (!nextAppt) return;
-        await window.SalonService.updateAppointmentMeta(nextAppt.id, { drink: btn.dataset.drink });
-        showToast(`Frissítő mentve: ${btn.dataset.drink}`);
+        const val = btn.dataset.drink;
+        await window.SalonService.updateAppointmentMeta(nextAppt.id, { drink: val });
+        scheduleCheckinAdminPush(nextAppt, 'drink', val);
+        showToast(`Frissítő mentve: ${val}`);
       });
     });
 
@@ -1776,6 +1823,13 @@
       const patch = { photoNote: note };
       if (state.pendingPhotoDataUrl) patch.photoDataUrl = state.pendingPhotoDataUrl;
       await window.SalonService.updateAppointmentMeta(nextAppt.id, patch);
+      const gName = (state.guest && state.guest.name) || 'Vendég';
+      window.SalonService.sendPushNotification({
+        targetRole: 'admin',
+        title: `📸 Inspiráció mentve: ${gName}`,
+        body: note ? `Megjegyzés: ${note.slice(0, 120)}` : `${gName} inspirációs fotót csatolt a következő időpontjához.`,
+        url: './admin.html#calendar'
+      }).catch(() => {});
       showToast('Inspirációs fotó és megjegyzés elmentve!');
       $('#photoDisclosure').classList.remove('open');
     });
@@ -1843,6 +1897,14 @@
       const enabled = e.target.checked;
       const patch = enabled ? { flashSubscribed: true } : { flashSubscribed: false, urgentEarlier: false };
       await window.SalonService.updateGuest(state.guestId, patch);
+      if (enabled && state.guest) {
+        window.SalonService.sendPushNotification({
+          targetRole: 'admin',
+          title: `⚡ Villám-időpontra feliratkozott: ${state.guest.name}`,
+          body: `${state.guest.name} bekapcsolta a VIP Villám-időpont értesítéseket.`,
+          url: './admin.html#flashsos'
+        }).catch(() => {});
+      }
       showToast(enabled ? 'Feliratkoztál a VIP Villám-időpontokra!' : 'Villám-riasztások kikapcsolva.');
     });
 
@@ -1854,7 +1916,16 @@
     });
 
     $('#urgentEarlierToggle').addEventListener('change', async (e) => {
-      await window.SalonService.updateGuest(state.guestId, { urgentEarlier: e.target.checked });
+      const enabled = e.target.checked;
+      await window.SalonService.updateGuest(state.guestId, { urgentEarlier: enabled });
+      if (enabled && state.guest) {
+        window.SalonService.sendPushNotification({
+          targetRole: 'admin',
+          title: `⚡ Sürgős villám-várólista: ${state.guest.name}`,
+          body: `${state.guest.name} jelezte, hogy sürgősen hamarabb szeretne bejutni, ha felszabadul egy hely!`,
+          url: './admin.html#flashsos'
+        }).catch(() => {});
+      }
       showToast('Sürgősségi jelzés frissítve.');
     });
 

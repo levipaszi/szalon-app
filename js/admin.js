@@ -2427,6 +2427,7 @@
     let prevLateIds = new Set();
     let prevCancelledIds = new Set();
     let prevConfirmedIds = new Set();
+    let prevCheckinMap = {};
     window.SalonService.subscribeAllAppointments((appts) => {
       const now = new Date();
       const lateNow = appts.filter((a) => a.lateNotice && isSameDay(new Date(a.startIso), now));
@@ -2434,6 +2435,21 @@
       const confirmedNow = appts.filter((a) => a.attendanceStatus === 'confirmed' && new Date(a.endIso || a.startIso) >= now);
 
       if (apptsLoaded && window.PwaUX) {
+        appts.forEach((a) => {
+          const prev = prevCheckinMap[a.id];
+          if (!prev) return;
+          const moodChanged = a.mood && a.mood !== prev.mood;
+          const drinkChanged = a.drink && a.drink !== prev.drink;
+          if (moodChanged || drinkChanged) {
+            const g = guestMap()[a.guestId] || {};
+            const bits = [];
+            if (moodChanged) bits.push(`Hangulat: ${a.mood}`);
+            if (drinkChanged) bits.push(`Ital: ${a.drink}`);
+            window.PwaUX.playTone('normal');
+            window.PwaUX.vibrate('normal');
+            showToast(`☕ ${g.name || 'Vendég'} – ${bits.join(' · ')}`);
+          }
+        });
         const newLate = lateNow.find((a) => !prevLateIds.has(a.id));
         if (newLate) {
           const g = guestMap()[newLate.guestId] || {};
@@ -2467,6 +2483,8 @@
       prevLateIds = new Set(lateNow.map((a) => a.id));
       prevCancelledIds = new Set(cancelledNow.map((a) => a.id));
       prevConfirmedIds = new Set(confirmedNow.map((a) => a.id));
+      prevCheckinMap = {};
+      appts.forEach((a) => { prevCheckinMap[a.id] = { mood: a.mood || '', drink: a.drink || '' }; });
       apptsLoaded = true;
       state.appointments = appts;
       renderCalendar();
@@ -2649,6 +2667,15 @@
     setupPinPad();
     bindEvents();
     updateBioSettingsUI();
+
+    const applyAdminHashTab = () => {
+      const h = String(window.location.hash || '').replace(/^#/, '').toLowerCase();
+      if (['calendar', 'flashsos', 'messages', 'guests', 'settings'].includes(h)) {
+        switchAdminTab(h);
+      }
+    };
+    applyAdminHashTab();
+    window.addEventListener('hashchange', applyAdminHashTab);
 
     if (window.PwaUX && window.PwaUX.initBackHandler) {
       window.PwaUX.initBackHandler({
