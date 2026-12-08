@@ -45,25 +45,18 @@ jobs:
           KEYSTORE_B64: ${{ secrets.FORFEX_KEYSTORE_BASE64 }}
           KEYSTORE_PASS: ${{ secrets.FORFEX_KEYSTORE_PASS || 'ForfexVip2026!' }}
         run: |
-          if [ -n "$KEYSTORE_B64" ]; then
-            printf '%s' "$KEYSTORE_B64" | tr -d '\r\n ' | base64 --decode > forfex-release.jks
-            keytool -list -keystore forfex-release.jks -storepass "$KEYSTORE_PASS" | head -n 10
-            echo "PERMANENT_KEYSTORE_LOADED=OK"
-          else
-            echo "WARNING: FORFEX_KEYSTORE_BASE64 secret not set yet, generating temporary keystore."
-            keytool -genkeypair -v \
-              -keystore forfex-release.jks \
-              -alias forfex \
-              -keyalg RSA -keysize 2048 -validity 10000 \
-              -storepass "$KEYSTORE_PASS" \
-              -keypass "$KEYSTORE_PASS" \
-              -dname "CN=Forfex Szalon, OU=Szalon, O=Forfex, L=Budapest, C=HU"
+          if [ -z "$KEYSTORE_B64" ]; then
+            echo "ERROR: FORFEX_KEYSTORE_BASE64 secret is missing or empty!"
+            exit 1
           fi
+          printf '%s' "$KEYSTORE_B64" | tr -d '\r\n ' | base64 --decode > forfex-release.jks
+          keytool -list -keystore forfex-release.jks -storepass "$KEYSTORE_PASS" | head -n 10
+          echo "PERMANENT_KEYSTORE_LOADED=OK"
 
       - name: Build signed Release APK(s)
         working-directory: android-app
         env:
-          VARIANT: ${{ github.event.inputs.variant || 'admin' }}
+          VARIANT: ${{ github.event.inputs.variant || 'both' }}
           KEYSTORE_PASS: ${{ secrets.FORFEX_KEYSTORE_PASS || 'ForfexVip2026!' }}
           KEY_ALIAS: ${{ secrets.FORFEX_KEY_ALIAS || 'forfex' }}
           KEY_PASS: ${{ secrets.FORFEX_KEY_PASS || secrets.FORFEX_KEYSTORE_PASS || 'ForfexVip2026!' }}
@@ -78,7 +71,7 @@ jobs:
 
       - name: Copy APK(s) with clean filenames
         env:
-          VARIANT: ${{ github.event.inputs.variant || 'admin' }}
+          VARIANT: ${{ github.event.inputs.variant || 'both' }}
         run: |
           mkdir -p dist
           if [ "$VARIANT" = "both" ] || [ "$VARIANT" = "guest" ]; then
