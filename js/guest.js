@@ -21,6 +21,7 @@
       phoneDisplay: window.APP_CONFIG.SOS_PHONE_DISPLAY,
       messengerHandle: ''
     },
+    announcement: null,
     chatOpen: false,
     flashSlots: [],
     sosRequests: [],
@@ -343,6 +344,63 @@
     return `https://calendar.google.com/calendar/render?action=TEMPLATE&text=${encodeURIComponent(summary)}&dates=${encodeURIComponent(dates)}&details=${encodeURIComponent('Forfex VIP fodrászati időpont')}`;
   }
 
+  function renderGuestAnnouncement() {
+    const box = $('#guestAnnouncementBox');
+    if (!box) return;
+    const ann = state.announcement;
+    if (!ann || !ann.active || !ann.message) {
+      box.classList.add('hidden');
+      box.innerHTML = '';
+      return;
+    }
+    if (ann.expiresDate) {
+      const exp = new Date(`${ann.expiresDate}T23:59:59`);
+      if (!Number.isNaN(exp.getTime()) && Date.now() > exp.getTime()) {
+        box.classList.add('hidden');
+        box.innerHTML = '';
+        return;
+      }
+    }
+    const dismissKey = `forfex_ann_dismissed_${ann.id || ann.createdAt || '1'}`;
+    if (localStorage.getItem(dismissKey) === '1') {
+      box.classList.add('hidden');
+      box.innerHTML = '';
+      return;
+    }
+
+    const isUrgent = ann.level === 'urgent';
+    const createdLabel = ann.createdAt
+      ? new Date(ann.createdAt).toLocaleString('hu-HU', { month: 'short', day: 'numeric', hour: '2-digit', minute: '2-digit' })
+      : '';
+    box.classList.remove('hidden');
+    box.innerHTML = `
+      <div class="card" style="border:2px solid ${isUrgent ? '#EF4444' : 'var(--accent)'};background:${
+        isUrgent
+          ? 'linear-gradient(145deg, var(--surface), rgba(220, 38, 38, 0.18))'
+          : 'linear-gradient(145deg, var(--surface), color-mix(in srgb, var(--accent) 16%, var(--surface)))'
+      };box-shadow:0 10px 28px rgba(0,0,0,0.28);">
+        <div class="row-between">
+          <span class="card-eyebrow" style="${isUrgent ? 'color:#EF4444;' : ''}">
+            ${isUrgent ? '🚨 Fontos szalon közlemény' : '📢 Szalon közlemény'}
+          </span>
+          ${createdLabel ? `<span class="small muted">${esc(createdLabel)}</span>` : ''}
+        </div>
+        <h2 class="card-title mt-1">${esc(ann.title || 'Fontos tájékoztató')}</h2>
+        <p class="mt-1" style="white-space:pre-wrap;line-height:1.55;font-size:0.95rem;">${esc(ann.message)}</p>
+        <button class="btn ${isUrgent ? 'btn-danger' : 'btn-secondary'} btn-sm btn-block mt-2" id="dismissGuestAnnBtn" type="button">
+          ✓ Rendben, elolvastam
+        </button>
+      </div>`;
+    const btn = $('#dismissGuestAnnBtn');
+    if (btn) {
+      btn.addEventListener('click', () => {
+        localStorage.setItem(dismissKey, '1');
+        box.classList.add('hidden');
+        box.innerHTML = '';
+      });
+    }
+  }
+
   function renderGuestReminderActionBox(allFuture) {
     const box = $('#guestReminderActionBox');
     if (!box || !state.guest) return;
@@ -397,6 +455,7 @@
     $('#guestGreeting').textContent = `Szia, ${state.guest.name}!`;
 
     const { lastPast, nextAppt, allFuture } = getNextAndPastAppointments();
+    renderGuestAnnouncement();
     renderGuestReminderActionBox(allFuture);
     renderSeasonalGreeting();
     renderPriceChangeNotice();
@@ -2275,6 +2334,23 @@
       populateSosServices();
       renderPriceChangeNotice();
     });
+
+    if (window.SalonService.subscribeAnnouncement) {
+      let annLoaded = false;
+      let prevAnnId = '';
+      window.SalonService.subscribeAnnouncement((ann) => {
+        const nextId = ann && ann.active ? (ann.id || ann.createdAt || '') : '';
+        if (annLoaded && nextId && nextId !== prevAnnId && window.PwaUX) {
+          window.PwaUX.playTone(ann.level === 'urgent' ? 'urgent' : 'normal');
+          window.PwaUX.vibrate(ann.level === 'urgent' ? 'urgent' : 'normal');
+          showToast(`📢 Új szalon közlemény: ${ann.title || 'Fontos tájékoztató'}`);
+        }
+        prevAnnId = nextId;
+        annLoaded = true;
+        state.announcement = ann;
+        renderGuestAnnouncement();
+      });
+    }
 
     let flashLoaded = false;
     let prevOpenFlashIds = new Set();

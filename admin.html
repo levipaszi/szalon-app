@@ -127,7 +127,61 @@
     <section id="admin-tab-messages" class="tab-section" aria-label="Üzenetek">
       <div class="section-heading">
         <h1>Üzenetek</h1>
-        <p>Beérkező vendégüzenetek és új beszélgetés indítása.</p>
+        <p>Közlemény minden vendégnek, beérkező üzenetek és új beszélgetés indítása.</p>
+      </div>
+
+      <!-- 📢 Közlemény / Körlevél minden vendégnek egyszerre -->
+      <div class="card card-accent" id="adminAnnouncementCard">
+        <div class="row-between">
+          <span class="card-eyebrow">📢 Körlevél minden vendégnek</span>
+          <span class="badge badge-success hidden" id="adminAnnActiveBadge">Aktív</span>
+        </div>
+        <div id="adminAnnActiveSummary" class="hidden mt-1"></div>
+        <div class="disclosure" id="adminAnnDisclosure" style="margin-top:8px;">
+          <button class="disclosure-trigger" type="button" data-disclosure="adminAnnDisclosure">
+            <span>✍️ Új közlemény küldése mindenkinek (pl. betegség, szabadság)</span>
+            <span class="disclosure-chevron">▾</span>
+          </button>
+          <div class="disclosure-body">
+            <p class="small muted">A közzétett közlemény minden vendég Főoldalának tetején megjelenik, és kérésre azonnali Push értesítésként is kimegy mindenki telefonjára.</p>
+
+            <div class="chip-row mt-2" id="annTemplateChips">
+              <button class="chip" type="button" data-ann-tpl="sick">🤒 Betegség miatt zárva</button>
+              <button class="chip" type="button" data-ann-tpl="vacation">🏖️ Szabadság</button>
+              <button class="chip" type="button" data-ann-tpl="holiday">🎄 Ünnepi nyitvatartás</button>
+            </div>
+
+            <div class="segmented-control mt-2" id="annLevelSwitch">
+              <button class="segmented-btn active" type="button" data-ann-level="urgent">🚨 Fontos / Sürgős</button>
+              <button class="segmented-btn" type="button" data-ann-level="info">📢 Általános infó</button>
+            </div>
+
+            <div class="form-group mt-2">
+              <label class="form-label" for="annTitleInput">Közlemény címe</label>
+              <input class="input" type="text" id="annTitleInput" maxlength="120" placeholder="Pl. Betegség miatt zárva tartok" />
+            </div>
+
+            <div class="form-group">
+              <label class="form-label" for="annMessageInput">Üzenet minden vendégnek</label>
+              <textarea class="textarea" id="annMessageInput" rows="3" maxlength="1000" lang="hu" placeholder="Pl. Kedves Vendégeim! Sajnos betegség miatt dec. 10–12. között zárva tartok..."></textarea>
+            </div>
+
+            <div class="form-group">
+              <label class="form-label" for="annExpiresInput">Automatikus eltűnés dátuma (opcionális)</label>
+              <input class="input" type="date" id="annExpiresInput" />
+              <p class="small muted mt-1">Ha megadsz egy dátumot, aznap éjfél után magától eltűnik a vendégek főoldaláról. Bármikor kézzel is leveheted.</p>
+            </div>
+
+            <label class="row-gap" style="cursor:pointer;margin-bottom:14px;align-items:center;">
+              <input type="checkbox" id="annSendPushCheck" checked style="width:20px;height:20px;accent-color:var(--accent);" />
+              <span class="small"><strong>🔔 Azonnali Push értesítés</strong> kiküldése minden vendég telefonjára is</span>
+            </label>
+
+            <button class="btn btn-primary btn-block" id="publishAnnBtn" type="button">
+              📢 Közlemény közzététele mindenkinek
+            </button>
+          </div>
+        </div>
       </div>
 
       <!-- Külön üzenetkereső sáv -->
@@ -489,11 +543,11 @@
   <script src="https://www.gstatic.com/firebasejs/10.14.1/firebase-auth-compat.js"></script>
   <script src="https://www.gstatic.com/firebasejs/10.14.1/firebase-firestore-compat.js"></script>
   <script src="https://www.gstatic.com/firebasejs/10.14.1/firebase-messaging-compat.js"></script>
-  <script src="./js/config.js?v=49"></script>
-  <script src="./js/firebase-service.js?v=49"></script>
-  <script src="./js/pwa-ux.js?v=49"></script>
-  <script src="./js/qrcode-gen.js?v=49"></script>
-  <script src="./js/admin.js?v=49"></script>
+  <script src="./js/config.js?v=50"></script>
+  <script src="./js/firebase-service.js?v=50"></script>
+  <script src="./js/pwa-ux.js?v=50"></script>
+  <script src="./js/qrcode-gen.js?v=50"></script>
+  <script src="./js/admin.js?v=50"></script>
   <script>
     window.addEventListener('load', function () {
       setTimeout(function () {

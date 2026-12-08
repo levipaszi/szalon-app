@@ -33,7 +33,9 @@
       phoneDisplay: window.APP_CONFIG.SOS_PHONE_DISPLAY,
       messengerHandle: '',
       messengerNumericId: ''
-    }
+    },
+    announcement: null,
+    annLevel: 'urgent'
   };
 
   const $ = (sel) => document.querySelector(sel);
@@ -932,6 +934,51 @@
     if (normSearch(g.name).includes(qNorm)) return true;
     if (normSearch(g.calendarKeyword).includes(qNorm)) return true;
     return false;
+  }
+
+  function isAnnouncementCurrentlyActive(ann) {
+    if (!ann || !ann.active || !ann.message) return false;
+    if (ann.expiresDate) {
+      const exp = new Date(`${ann.expiresDate}T23:59:59`);
+      if (!Number.isNaN(exp.getTime()) && Date.now() > exp.getTime()) return false;
+    }
+    return true;
+  }
+
+  function renderAdminAnnouncementStatus() {
+    const badge = $('#adminAnnActiveBadge');
+    const summary = $('#adminAnnActiveSummary');
+    if (!badge || !summary) return;
+    const ann = state.announcement;
+    if (!isAnnouncementCurrentlyActive(ann)) {
+      badge.classList.add('hidden');
+      summary.classList.add('hidden');
+      summary.innerHTML = '';
+      return;
+    }
+    badge.classList.remove('hidden');
+    badge.className = ann.level === 'urgent' ? 'badge badge-danger' : 'badge badge-success';
+    badge.textContent = ann.level === 'urgent' ? '🚨 Aktív sürgős' : '📢 Aktív';
+
+    const expTxt = ann.expiresDate ? ` · Eltűnik: ${ann.expiresDate}` : '';
+    summary.classList.remove('hidden');
+    summary.innerHTML = `
+      <div style="padding:12px;border-radius:12px;border:1.5px solid ${ann.level === 'urgent' ? 'rgba(239,68,68,0.55)' : 'var(--border-strong)'};background:${ann.level === 'urgent' ? 'rgba(220,38,38,0.1)' : 'var(--bg-elevated)'};">
+        <div class="row-between">
+          <strong>${ann.level === 'urgent' ? '🚨' : '📢'} ${esc(ann.title || 'Szalon közlemény')}</strong>
+          <button class="btn btn-ghost btn-sm" id="clearActiveAnnBtn" type="button" style="min-height:30px;padding:4px 10px;">🗑 Levétel</button>
+        </div>
+        <p class="small mt-1" style="white-space:pre-wrap;margin-bottom:4px;">${esc(ann.message)}</p>
+        <div class="small muted">Jelenleg látható minden vendég főoldalán${esc(expTxt)}</div>
+      </div>`;
+    const clrBtn = $('#clearActiveAnnBtn');
+    if (clrBtn) {
+      clrBtn.addEventListener('click', async () => {
+        if (!window.confirm('Leveszed az aktív közleményt a vendégek főoldaláról?')) return;
+        await window.SalonService.clearAnnouncement();
+        showToast('Közlemény levéve a vendégek főoldaláról.');
+      });
+    }
   }
 
   function renderMessagesInbox() {
@@ -2156,7 +2203,99 @@
       switchAdminTab('messages');
     });
 
-    // Külön Üzenetek keresősáv
+    // Külön Üzenetek keresősáv & Közlemény küldő (minden vendégnek)
+    const setAnnLevelUI = (lvl) => {
+      state.annLevel = lvl === 'info' ? 'info' : 'urgent';
+      $$('#annLevelSwitch [data-ann-level]').forEach((b) => {
+        b.classList.toggle('active', b.dataset.annLevel === state.annLevel);
+      });
+    };
+    $$('#annLevelSwitch [data-ann-level]').forEach((btn) => {
+      btn.addEventListener('click', () => setAnnLevelUI(btn.dataset.annLevel));
+    });
+    const annTemplates = {
+      sick: {
+        level: 'urgent',
+        title: 'Betegség miatt zárva tartok',
+        message: 'Kedves Vendégeim! Sajnos betegség miatt átmenetileg zárva tartok [dátumtól] – [dátumig]. Az érintett időpontokkal kapcsolatban hamarosan jelentkezem – nagyon köszönöm a megértéseteket!'
+      },
+      vacation: {
+        level: 'info',
+        title: 'Szabadság / Zárva tartás',
+        message: 'Kedves Vendégeim! Szabadság miatt [dátumtól] – [dátumig] a szalon zárva tart. Előtte és utána a megszokott rendben várlak benneteket!'
+      },
+      holiday: {
+        level: 'info',
+        title: 'Ünnepi nyitvatartás',
+        message: 'Kedves Vendégeim! Az ünnepi időszakban az alábbi nyitvatartás szerint dolgozom: '
+      }
+    };
+    $$('#annTemplateChips [data-ann-tpl]').forEach((chip) => {
+      chip.addEventListener('click', () => {
+        const tpl = annTemplates[chip.dataset.annTpl];
+        if (!tpl) return;
+        setAnnLevelUI(tpl.level);
+        if ($('#annTitleInput')) $('#annTitleInput').value = tpl.title;
+        if ($('#annMessageInput')) {
+          $('#annMessageInput').value = tpl.message;
+          $('#annMessageInput').focus();
+        }
+      });
+    });
+    const publishAnnBtn = $('#publishAnnBtn');
+    if (publishAnnBtn) {
+      publishAnnBtn.addEventListener('click', async () => {
+        const title = ($('#annTitleInput').value || '').trim() || 'Fontos szalon közlemény';
+        const message = ($('#annMessageInput').value || '').trim();
+        const expiresDate = ($('#annExpiresInput').value || '').trim();
+        const sendPush = !!($('#annSendPushCheck') && $('#annSendPushCheck').checked);
+        if (!message) {
+          showToast('Írd be a közlemény szövegét!');
+          return;
+        }
+        const totalGuests = state.guests.length;
+        const pushWarn = sendPush
+          ? `\n• Azonnali Push értesítés is kimegy minden Push-os vendég telefonjára!`
+          : `\n• Csak a vendégek főoldalán jelenik meg (Push nélkül).`;
+        if (!window.confirm(`Közzéteszed ezt a közleményt minden vendégnek (${totalGuests} fő)?\n\n„${title}”\n${message.slice(0, 140)}${message.length > 140 ? '…' : ''}${pushWarn}`)) {
+          return;
+        }
+        publishAnnBtn.disabled = true;
+        publishAnnBtn.textContent = sendPush ? '⏳ Közzététel és Push küldése...' : '⏳ Közzététel...';
+        try {
+          const res = await window.SalonService.publishAnnouncement({
+            title,
+            message,
+            level: state.annLevel,
+            expiresDate,
+            sendPush
+          });
+          if (res && res.ok) {
+            $('#annTitleInput').value = '';
+            $('#annMessageInput').value = '';
+            $('#annExpiresInput').value = '';
+            const disc = $('#adminAnnDisclosure');
+            if (disc) disc.classList.remove('open');
+            const pr = res.pushResult || {};
+            if (sendPush && pr.ok && !pr.skipped) {
+              showToast(`📢 Közlemény közzétéve és Push kiküldve ${pr.sentGuests || 0} vendég telefonjára! ✅`);
+            } else if (sendPush && !pr.ok) {
+              showToast('📢 Közlemény kiírva a főoldalra, de a Push kiküldésnél hiba lépett fel.');
+            } else {
+              showToast('📢 Közlemény sikeresen közzétéve minden vendég főoldalán! ✅');
+            }
+          } else {
+            showToast((res && res.reason) || 'Nem sikerült közzétenni.');
+          }
+        } catch (err) {
+          showToast('Hiba történt a közzététel során!');
+        } finally {
+          publishAnnBtn.disabled = false;
+          publishAnnBtn.textContent = '📢 Közlemény közzététele mindenkinek';
+        }
+      });
+    }
+
     const msgSearchInp = $('#adminMsgSearchInput');
     const msgSearchClr = $('#adminMsgSearchClear');
     if (msgSearchInp) {
@@ -2811,6 +2950,13 @@
       state.pricing = JSON.parse(JSON.stringify(pricing));
       renderPricingEditor();
     });
+
+    if (window.SalonService.subscribeAnnouncement) {
+      window.SalonService.subscribeAnnouncement((ann) => {
+        state.announcement = ann;
+        renderAdminAnnouncementStatus();
+      });
+    }
 
     if (window.SalonService.isNativeAndroidApp && window.SalonService.isNativeAndroidApp()) {
       const syncNativeAdminPush = () => {

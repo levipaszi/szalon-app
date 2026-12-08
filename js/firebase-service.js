@@ -1565,6 +1565,70 @@
     await db.collection('settings').doc('contact').set(clean, { merge: true });
   }
 
+  // ---------------- SZALON KÖZLEMÉNY / KÖRLEVÉL MINDEN VENDÉGNEK ----------------
+  function subscribeAnnouncement(cb) {
+    if (demoMode) {
+      return subscribeDemo((state) => cb(state.announcement || null));
+    }
+    return db.collection('settings').doc('announcement').onSnapshot(
+      (snap) => cb(snap.exists ? snap.data() : null),
+      () => cb(null)
+    );
+  }
+
+  async function publishAnnouncement({ title, message, level, expiresDate, sendPush }) {
+    const cleanTitle = String(title || 'Szalon közlemény').trim().slice(0, 120);
+    const cleanMsg = String(message || '').trim().slice(0, 1000);
+    if (!cleanMsg) return { ok: false, reason: 'Add meg a közlemény szövegét!' };
+
+    const doc = {
+      id: genId('ann'),
+      active: true,
+      title: cleanTitle,
+      message: cleanMsg,
+      level: level === 'urgent' ? 'urgent' : 'info',
+      expiresDate: String(expiresDate || '').trim(),
+      createdAt: new Date().toISOString()
+    };
+
+    if (demoMode) {
+      const state = loadDemoDB();
+      state.announcement = doc;
+      saveDemoDB(state);
+      return { ok: true, doc, pushResult: { ok: true, skipped: true } };
+    }
+
+    await db.collection('settings').doc('announcement').set(doc);
+
+    let pushResult = { ok: true, skipped: true };
+    if (sendPush) {
+      const prefix = doc.level === 'urgent' ? '🚨 ' : '📢 ';
+      pushResult = await callAppsScript({
+        action: 'broadcastAnnouncement',
+        title: `${prefix}${doc.title}`,
+        body: doc.message.slice(0, 220)
+      });
+    }
+    return { ok: true, doc, pushResult };
+  }
+
+  async function clearAnnouncement() {
+    const cleared = {
+      active: false,
+      title: '',
+      message: '',
+      expiresDate: '',
+      clearedAt: new Date().toISOString()
+    };
+    if (demoMode) {
+      const state = loadDemoDB();
+      state.announcement = cleared;
+      saveDemoDB(state);
+      return;
+    }
+    await db.collection('settings').doc('announcement').set(cleared);
+  }
+
   async function sendChatMessage(guestId, senderRole, text, guestName) {
     const trimmed = String(text || '').trim().slice(0, 600);
     if (!trimmed || !guestId) return null;
@@ -1718,6 +1782,9 @@
     savePricing,
     subscribeContactSettings,
     saveContactSettings,
+    subscribeAnnouncement,
+    publishAnnouncement,
+    clearAnnouncement,
     sendChatMessage,
     markChatRead,
     clearGuestChat,

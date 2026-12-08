@@ -133,6 +133,10 @@ service cloud.firestore {
       allow read: if isSignedIn();
       allow write: if isAdmin();
     }
+    match /settings/announcement {
+      allow read: if isSignedIn();
+      allow write: if isAdmin();
+    }
     match /settings/admin {
       allow read, write: if isAdmin();
     }
