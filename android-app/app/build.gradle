@@ -43,11 +43,12 @@ android {
     signingConfigs {
         release {
             def ksFile = file("forfex-release.jks")
-            if (ksFile.exists()) {
+            def ksPass = System.getenv("KEYSTORE_PASS")
+            if (ksFile.exists() && ksPass) {
                 storeFile ksFile
-                storePassword System.getenv("KEYSTORE_PASS") ?: "ForfexVip2026!"
+                storePassword ksPass
                 keyAlias System.getenv("KEY_ALIAS") ?: "forfex"
-                keyPassword System.getenv("KEY_PASS") ?: "ForfexVip2026!"
+                keyPassword System.getenv("KEY_PASS") ?: ksPass
             }
         }
     }
@@ -56,7 +57,7 @@ android {
         release {
             minifyEnabled false
             def ksFile = file("forfex-release.jks")
-            if (ksFile.exists()) {
+            if (ksFile.exists() && System.getenv("KEYSTORE_PASS")) {
                 signingConfig signingConfigs.release
             } else {
                 signingConfig signingConfigs.debug

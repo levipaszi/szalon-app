@@ -43,10 +43,10 @@ jobs:
         working-directory: android-app/app
         env:
           KEYSTORE_B64: ${{ secrets.FORFEX_KEYSTORE_BASE64 }}
-          KEYSTORE_PASS: ${{ secrets.FORFEX_KEYSTORE_PASS || 'ForfexVip2026!' }}
+          KEYSTORE_PASS: ${{ secrets.FORFEX_KEYSTORE_PASS }}
         run: |
-          if [ -z "$KEYSTORE_B64" ]; then
-            echo "ERROR: FORFEX_KEYSTORE_BASE64 secret is missing or empty!"
+          if [ -z "$KEYSTORE_B64" ] || [ -z "$KEYSTORE_PASS" ]; then
+            echo "ERROR: FORFEX_KEYSTORE_BASE64 or FORFEX_KEYSTORE_PASS secret is missing!"
             exit 1
           fi
           printf '%s' "$KEYSTORE_B64" | tr -d '\r\n ' | base64 --decode > forfex-release.jks
@@ -57,9 +57,9 @@ jobs:
         working-directory: android-app
         env:
           VARIANT: ${{ github.event.inputs.variant || 'both' }}
-          KEYSTORE_PASS: ${{ secrets.FORFEX_KEYSTORE_PASS || 'ForfexVip2026!' }}
+          KEYSTORE_PASS: ${{ secrets.FORFEX_KEYSTORE_PASS }}
           KEY_ALIAS: ${{ secrets.FORFEX_KEY_ALIAS || 'forfex' }}
-          KEY_PASS: ${{ secrets.FORFEX_KEY_PASS || secrets.FORFEX_KEYSTORE_PASS || 'ForfexVip2026!' }}
+          KEY_PASS: ${{ secrets.FORFEX_KEY_PASS || secrets.FORFEX_KEYSTORE_PASS }}
         run: |
           if [ "$VARIANT" = "both" ]; then
             gradle assembleGuestRelease assembleAdminRelease --no-daemon
