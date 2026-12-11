@@ -237,29 +237,17 @@
         <p>Kérj új időpontot egyszerűen, vagy iratkozz fel a felszabaduló VIP villám-helyekre.</p>
       </div>
 
-      <!-- Időpontot szeretnék / Kapcsolat (Mind 3 opció: Belső chat + Messenger + Hívás) -->
+      <!-- Időpontot szeretnék / Kapcsolat: FELÜL az appon belüli chat, ALATTA Messenger & Telefon -->
       <div class="card card-accent" id="bookingContactCard">
         <div class="row-between">
-          <span class="card-eyebrow">📅 Időpontot szeretnék</span>
+          <span class="card-eyebrow">💬 Üzenet &amp; Időpontkérés</span>
           <span class="badge badge-danger hidden" id="guestChatUnreadBadge">Új válasz!</span>
         </div>
-        <h2 class="card-title">Egyeztessünk új időpontot</h2>
-        <p class="muted small mt-1">Válaszd a neked legkényelmesebb módot – írhatsz közvetlenül itt az appban, Messengeren vagy hívhatsz telefonon is.</p>
+        <h2 class="card-title">Írj közvetlenül az appban</h2>
+        <p class="muted small mt-1">Az itt írt üzenetekről a fodrászod azonnal értesítést kap, és a válaszát is itt látod.</p>
 
-        <div class="contact-actions-grid">
-          <button class="btn btn-primary btn-block" id="toggleGuestChatBtn" type="button">
-            💬 Üzenet küldése az appban
-          </button>
-          <a class="btn btn-messenger btn-block hidden" id="guestMessengerLink" href="#" target="_blank" rel="noopener">
-            💬 Beszélgetés indítása Messengeren
-          </a>
-          <a class="btn btn-secondary btn-block" id="guestPhoneLink" href="tel:+36702155375">
-            📞 Hívás: +36 70 215 5375
-          </a>
-        </div>
-
-        <!-- Lenyíló valós idejű alkalmazáson belüli chat -->
-        <div id="guestChatPanel" class="hidden mt-2">
+        <!-- Felül közvetlenül látható alkalmazáson belüli beszélgető ablak -->
+        <div id="guestChatPanel" class="mt-2">
           <div class="chip-row" id="guestChatQuickChips">
             <button class="chip" type="button" data-quick-msg="Szia! Időpontot szeretnék kérni.">📅 Időpontot kérek</button>
             <button class="chip" type="button" data-quick-msg="Szia! Mikor van legközelebb szabad helyed?">🕒 Szabad hely?</button>
@@ -272,6 +260,17 @@
             <textarea class="input chat-textarea" id="guestChatInput" rows="1" lang="hu" autocomplete="on" autocorrect="on" autocapitalize="sentences" spellcheck="true" enterkeyhint="send" placeholder="Írj üzenetet a fodrászodnak..."></textarea>
             <button class="btn btn-primary" id="guestChatSendBtn" type="button">Küldés</button>
           </div>
+        </div>
+
+        <!-- Alatta a Facebook Messenger és a Telefonszám -->
+        <div class="contact-actions-grid" style="margin-top:16px;padding-top:14px;border-top:1px solid var(--border);">
+          <span class="small muted" style="font-weight:600;">További elérhetőségek</span>
+          <a class="btn btn-messenger btn-block hidden" id="guestMessengerLink" href="#" target="_blank" rel="noopener">
+            💬 Beszélgetés indítása Messengeren
+          </a>
+          <a class="btn btn-secondary btn-block" id="guestPhoneLink" href="tel:+36702155375">
+            📞 Hívás: +36 70 215 5375
+          </a>
         </div>
       </div>
 
@@ -546,11 +545,11 @@
   <script src="https://www.gstatic.com/firebasejs/10.14.1/firebase-auth-compat.js"></script>
   <script src="https://www.gstatic.com/firebasejs/10.14.1/firebase-firestore-compat.js"></script>
   <script src="https://www.gstatic.com/firebasejs/10.14.1/firebase-messaging-compat.js"></script>
-  <script src="./js/config.js?v=52"></script>
-  <script src="./js/firebase-service.js?v=52"></script>
-  <script src="./js/pwa-ux.js?v=52"></script>
-  <script src="./js/haircare-data.js?v=52"></script>
-  <script src="./js/guest.js?v=52"></script>
+  <script src="./js/config.js?v=53"></script>
+  <script src="./js/firebase-service.js?v=53"></script>
+  <script src="./js/pwa-ux.js?v=53"></script>
+  <script src="./js/haircare-data.js?v=53"></script>
+  <script src="./js/guest.js?v=53"></script>
   <script>
     // Öngyógyító védelem: ha CSS vagy JS bármilyen okból (pl. beragadt gyorsítótár) nem töltődött be, automatikusan takarít és újratölt!
     window.addEventListener('load', function () {

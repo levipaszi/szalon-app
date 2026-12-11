@@ -2469,6 +2469,10 @@
       inp.value = '';
       inp.style.height = '46px';
       const sentObj = await window.SalonService.sendChatMessage(state.activeChatGuestId, 'admin', text);
+      // Ha azt írtad a vendégnek, hogy „Beírtalak!” / „naptárba”, rögtön szinkronizáljuk a Google Naptárat is!
+      if (/beírtalak|beirtalak|naptárba|naptarba/i.test(text) && window.SalonService.triggerCalendarSync) {
+        window.SalonService.triggerCalendarSync().catch(() => {});
+      }
       if (!hasPush) {
         showToast('Válasz elküldve! (Nincs Push a vendégnél – belépéskor látja.)');
       } else {
@@ -3028,6 +3032,23 @@
         renderAdminAnnouncementStatus();
       });
     }
+
+    // Gyors automatikus Google Naptár háttér-szinkron:
+    // Amint visszaváltasz a Google Naptárból a Forfex Adminba (15 mp-es védelemmel), ~1-2 mp alatt átírja az új időpontot a vendéghez is!
+    const triggerAdminAutoCalendarSync = () => {
+      if (!window.SalonService.isAppsScriptConfigured || !window.SalonService.isAppsScriptConfigured()) return;
+      const key = 'forfex_admin_auto_sync_ts';
+      const lastTs = Number(localStorage.getItem(key) || 0);
+      if (Date.now() - lastTs > 15 * 1000) {
+        localStorage.setItem(key, String(Date.now()));
+        window.SalonService.triggerCalendarSync().catch(() => {});
+      }
+    };
+    triggerAdminAutoCalendarSync();
+    document.addEventListener('visibilitychange', () => {
+      if (document.visibilityState === 'visible') triggerAdminAutoCalendarSync();
+    });
+    window.addEventListener('focus', triggerAdminAutoCalendarSync);
 
     if (window.SalonService.isNativeAndroidApp && window.SalonService.isNativeAndroidApp()) {
       const syncNativeAdminPush = () => {

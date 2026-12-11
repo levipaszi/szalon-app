@@ -92,7 +92,7 @@
   }
 
   // Határozott, eltéveszthetetlen felugró értesítés + hang + rezgés
-  function showAttentionAlert({ title, body, level = 'urgent', actionLabel, onAction, href }) {
+  function showAttentionAlert({ title, body, level = 'urgent', actionLabel, onAction, href, closeLabel, onClose }) {
     playTone(level);
     vibrate(level);
 
@@ -105,23 +105,25 @@
     overlay.className = 'attention-backdrop';
     overlay.innerHTML = `
       <div class="attention-card attention-${level}" role="alertdialog" aria-modal="true">
-        <div class="attention-icon">${level === 'urgent' ? '🚨' : level === 'success' ? '✅' : '🔔'}</div>
+        <div class="attention-icon">${level === 'urgent' ? '🔔' : level === 'success' ? '✅' : '🔔'}</div>
         <h2 class="attention-title"></h2>
-        <p class="attention-body"></p>
+        <p class="attention-body" style="white-space:pre-line;"></p>
         <div class="attention-actions">
           ${
             href
               ? `<a class="btn btn-success btn-block" id="attPrimaryBtn" href="${href}"></a>`
               : actionLabel
-                ? `<button class="btn ${level === 'urgent' ? 'btn-danger' : 'btn-primary'} btn-block" id="attPrimaryBtn" type="button"></button>`
+                ? `<button class="btn ${level === 'urgent' ? 'btn-primary' : 'btn-primary'} btn-block" id="attPrimaryBtn" type="button"></button>`
                 : ''
           }
-          <button class="btn btn-secondary btn-block" id="attCloseBtn" type="button">Rendben, láttam</button>
+          <button class="btn btn-secondary btn-block" id="attCloseBtn" type="button"></button>
         </div>
       </div>
     `;
     overlay.querySelector('.attention-title').textContent = title;
     overlay.querySelector('.attention-body').textContent = body;
+    const closeBtn = overlay.querySelector('#attCloseBtn');
+    closeBtn.textContent = closeLabel || 'Rendben, láttam';
 
     const primaryBtn = overlay.querySelector('#attPrimaryBtn');
     if (primaryBtn && actionLabel) {
@@ -138,7 +140,10 @@
       }
     }
 
-    overlay.querySelector('#attCloseBtn').addEventListener('click', () => overlay.remove());
+    closeBtn.addEventListener('click', () => {
+      overlay.remove();
+      if (typeof onClose === 'function') onClose();
+    });
     document.body.appendChild(overlay);
   }
 

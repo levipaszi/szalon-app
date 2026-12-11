@@ -22,7 +22,7 @@
       messengerHandle: ''
     },
     announcement: null,
-    chatOpen: false,
+    chatOpen: true,
     flashSlots: [],
     sosRequests: [],
     sosQuick: '',
@@ -122,6 +122,13 @@
       btn.classList.toggle('active', btn.dataset.tab === tabName);
     });
     window.scrollTo({ top: 0, behavior: 'smooth' });
+    if (tabName === 'appointments') {
+      const thread = $('#guestChatThread');
+      if (thread) setTimeout(() => { thread.scrollTop = thread.scrollHeight; }, 60);
+      if (state.guest && Number(state.guest.unreadForGuest) > 0 && !document.getElementById('pwaAttentionOverlay')) {
+        window.SalonService.markChatRead(state.guestId, 'guest');
+      }
+    }
   }
 
   function setupDisclosures() {
@@ -1211,18 +1218,21 @@
     }
   }
 
+  function isAppointmentsTabActive() {
+    const sec = $('#tab-appointments');
+    return !!(sec && sec.classList.contains('active'));
+  }
+
   function openGuestChat(forceOpen) {
-    state.chatOpen = forceOpen ? true : !state.chatOpen;
+    state.chatOpen = true;
     const panel = $('#guestChatPanel');
-    if (panel) panel.classList.toggle('hidden', !state.chatOpen);
+    if (panel) panel.classList.remove('hidden');
     renderGuestContactAndChat();
-    if (state.chatOpen && state.guest && Number(state.guest.unreadForGuest) > 0) {
+    if (isAppointmentsTabActive() && state.guest && Number(state.guest.unreadForGuest) > 0 && !document.getElementById('pwaAttentionOverlay')) {
       window.SalonService.markChatRead(state.guestId, 'guest');
     }
-    if (state.chatOpen) {
-      const thread = $('#guestChatThread');
-      if (thread) thread.scrollTop = thread.scrollHeight;
-    }
+    const thread = $('#guestChatThread');
+    if (thread) thread.scrollTop = thread.scrollHeight;
   }
 
   function renderGuestContactAndChat() {
@@ -1274,7 +1284,7 @@
     }
 
     const panel = $('#guestChatPanel');
-    if (panel) panel.classList.toggle('hidden', !state.chatOpen);
+    if (panel) panel.classList.remove('hidden');
 
     const thread = $('#guestChatThread');
     if (!thread || !state.guest) return;
@@ -2300,9 +2310,104 @@
         state.appointments = appts;
         renderHome();
         renderGuestUrgentAlerts();
+        maybeShowGuestEntryPopup();
       },
       ids
     );
+  }
+
+  // Belépéskor (push értesítésre koppintva) ÉS futás közben is felugró, leokézandó figyelmeztetés!
+  function maybeShowGuestEntryPopup() {
+    if (!window.PwaUX || !state.guest) return;
+    if (document.getElementById('pwaAttentionOverlay')) return;
+
+    const { nextAppt, allFuture } = getNextAndPastAppointments();
+
+    // 1. Kézi emlékeztető visszaigazolás (reminderPending) -> kötelezően látható felugró ablak!
+    const pendingRem = allFuture.find((a) => a.reminderPending && a.guestId === state.guestId);
+    if (pendingRem) {
+      const remKey = `rem_${pendingRem.id}_${pendingRem.reminderSentAt || '1'}`;
+      if (sessionStorage.getItem('forfex_shown_rem_key') !== remKey) {
+        sessionStorage.setItem('forfex_shown_rem_key', remKey);
+        const dateLabel = `${formatHuDateFull(pendingRem.startIso)} (${formatHuTimeRange(pendingRem.startIso, pendingRem.endIso)})`;
+        const msgBody = `${dateLabel}\n\n${pendingRem.reminderMessage || 'Kérlek, jelezd vissza, hogy számíthatok-e rád ezen az időponton!'}`;
+        window.PwaUX.showAttentionAlert({
+          title: '🔔 Emlékeztető a fodrászodtól!',
+          body: msgBody,
+          level: 'urgent',
+          actionLabel: '✅ Igen, ott leszek!',
+          onAction: async () => {
+            await window.SalonService.respondAttendance(pendingRem.id, 'confirmed', state.guest.name, dateLabel);
+            switchTab('home');
+            showToast('Köszönjük! Visszaigazoltad, hogy ott leszel. ✅');
+          },
+          closeLabel: 'Részletek / Lemondás',
+          onClose: () => {
+            switchTab('home');
+            const box = $('#guestReminderActionBox');
+            if (box) box.scrollIntoView({ behavior: 'smooth', block: 'center' });
+          }
+        });
+        return;
+      }
+    }
+
+    // 2. Olvasatlan üzenet a fodrásztól (unreadForGuest > 0) -> belépéskor is azonnal felugrik és le kell okézni / megnyitni!
+    const unread = Number(state.guest.unreadForGuest) || 0;
+    if (unread > 0) {
+      const msgs = Array.isArray(state.guest.chatMessages) ? state.guest.chatMessages : [];
+      const lastAdmin = msgs.slice().reverse().find((m) => m.sender === 'admin');
+      const preview = (lastAdmin && lastAdmin.text) || state.guest.lastMessagePreview || 'Új üzeneted érkezett a fodrászodtól!';
+      const msgKey = `msg_${(lastAdmin && lastAdmin.id) || state.guest.lastMessageAt || ''}_${unread}`;
+      if (sessionStorage.getItem('forfex_shown_msg_key') !== msgKey) {
+        sessionStorage.setItem('forfex_shown_msg_key', msgKey);
+        window.PwaUX.showAttentionAlert({
+          title: unread > 1 ? `💬 ${unread} új üzenet a fodrászodtól!` : '💬 Új üzenet a fodrászodtól!',
+          body: `„${preview}”`,
+          level: 'urgent',
+          actionLabel: '💬 Megnyitás és válasz',
+          onAction: () => {
+            switchTab('appointments');
+            openGuestChat(true);
+            window.SalonService.markChatRead(state.guestId, 'guest');
+            const inp = $('#guestChatInput');
+            if (inp) setTimeout(() => inp.focus(), 180);
+          },
+          closeLabel: 'Rendben, elolvastam',
+          onClose: () => {
+            window.SalonService.markChatRead(state.guestId, 'guest');
+          }
+        });
+        return;
+      }
+    }
+
+    // 3. Automata 24 órás / 1 órás emlékeztető vagy időpont-változás push-ra koppintva!
+    const hash = String(window.location.hash || '').toLowerCase();
+    if ((hash === '#reminder24' || hash === '#reminder1' || hash === '#changed') && nextAppt) {
+      const dateLabel = `${formatHuDateFull(nextAppt.startIso)} (${formatHuTimeRange(nextAppt.startIso, nextAppt.endIso)})`;
+      const hashTitle = hash === '#reminder1'
+        ? '⏰ 1 óra múlva találkozunk!'
+        : hash === '#changed'
+          ? '📅 Változott az időpontod!'
+          : '✨ Holnap találkozunk!';
+      const hashBody = hash === '#reminder1'
+        ? `Következő időpontod:\n${dateLabel}\n\nMár nagyon várunk a szalonban!`
+        : hash === '#changed'
+          ? `Frissített következő időpontod:\n${dateLabel}`
+          : `Holnap ekkor várlak:\n${dateLabel}\n\nA Főoldalon beállíthatod a hangulatod és a kávédat is!`;
+      try {
+        window.history.replaceState(null, '', window.location.pathname + window.location.search);
+      } catch (_) {}
+      window.PwaUX.showAttentionAlert({
+        title: hashTitle,
+        body: hashBody,
+        level: 'normal',
+        actionLabel: '📅 Időpontom megtekintése',
+        onAction: () => switchTab('home'),
+        closeLabel: 'Rendben, láttam'
+      });
+    }
   }
 
   function startSubscriptions() {
@@ -2334,28 +2439,19 @@
       }
       ensureAppointmentsSubscription(guest.familyMemberIds);
       const newUnread = Number(guest.unreadForGuest) || 0;
-      if (guestLoaded && newUnread > prevUnreadForGuest && window.PwaUX) {
-        if (!state.chatOpen) {
-          window.PwaUX.showAttentionAlert({
-            title: '💬 Új üzenet a fodrászodtól!',
-            body: guest.lastMessagePreview || 'A fodrászod üzenetet küldött neked az alkalmazásban.',
-            level: 'urgent',
-            actionLabel: 'Üzenet megnyitása',
-            onAction: () => {
-              switchTab('appointments');
-              openGuestChat(true);
-            }
-          });
-        } else {
-          window.PwaUX.playTone('urgent');
-          window.PwaUX.vibrate('urgent');
-        }
-      }
-      prevUnreadForGuest = newUnread;
-      guestLoaded = true;
       const prevRoutineKey = state.guest ? JSON.stringify(state.guest.savedRoutine || null) + '|' + state.guest.theme : '';
       const nextRoutineKey = JSON.stringify(guest.savedRoutine || null) + '|' + guest.theme;
       state.guest = guest;
+      // Ha új üzenet érkezett futás közben és épp a chat fülön ül, hanggal jelezünk; különben felugrik a kötelezően leokézandó ablak!
+      if (guestLoaded && newUnread > prevUnreadForGuest && isAppointmentsTabActive() && window.PwaUX) {
+        window.PwaUX.playTone('urgent');
+        window.PwaUX.vibrate('urgent');
+        window.SalonService.markChatRead(state.guestId, 'guest');
+      } else {
+        maybeShowGuestEntryPopup();
+      }
+      prevUnreadForGuest = newUnread;
+      guestLoaded = true;
       // Eszköz/böngésző + kliens típus (Natív App vs PWA vs Böngésző) szinkronizálása
       if (window.SalonService && window.SalonService.detectDeviceLabel) {
         const curDev = window.SalonService.detectDeviceLabel();
@@ -2375,9 +2471,6 @@
       renderHome();
       if (prevRoutineKey !== nextRoutineKey) renderHaircare();
       renderAppointmentsTab();
-      if (state.chatOpen && newUnread > 0) {
-        window.SalonService.markChatRead(state.guestId, 'guest');
-      }
     });
 
     window.SalonService.subscribeContactSettings((contact) => {
@@ -2512,8 +2605,8 @@
       if (!window.SalonService.isAppsScriptConfigured()) return;
       const lastSyncKey = 'forfex_last_cal_sync_v1';
       const lastSync = Number(localStorage.getItem(lastSyncKey) || 0);
-      // 45 mp-es védelemmel frissítünk: a diff-only szerver 0 írással, ~1 mp alatt lefut!
-      if (Date.now() - lastSync > 45 * 1000) {
+      // 15 mp-es védelemmel frissítünk: a diff-only szerver 0 írással, ~1 mp alatt lefut, így az újonnan beírt időpont azonnal megjelenik!
+      if (Date.now() - lastSync > 15 * 1000) {
         localStorage.setItem(lastSyncKey, String(Date.now()));
         window.SalonService.triggerCalendarSync();
       }
@@ -2646,12 +2739,7 @@
         $('#themeModal').classList.add('hidden');
         return true;
       }
-      // 2. Nyitott chat panel bezárása
-      if (state.chatOpen) {
-        openGuestChat(false);
-        return true;
-      }
-      // 3. Nyitott SOS űrlap bezárása
+      // 2. Nyitott SOS űrlap bezárása
       const sosPanel = $('#sosPanel');
       if (sosPanel && !sosPanel.classList.contains('hidden')) {
         sosPanel.classList.add('hidden');
@@ -2682,9 +2770,18 @@
       });
     }
 
-    if (window.location.hash === '#appointments') {
-      switchTab('appointments');
-    }
+    const applyGuestHashRoute = () => {
+      const h = String(window.location.hash || '').toLowerCase();
+      if (h === '#appointments' || h === '#chat') {
+        switchTab('appointments');
+        if (h === '#chat') openGuestChat(true);
+      } else if (h === '#reminder' || h === '#reminder24' || h === '#reminder1' || h === '#changed') {
+        switchTab('home');
+        maybeShowGuestEntryPopup();
+      }
+    };
+    applyGuestHashRoute();
+    window.addEventListener('hashchange', applyGuestHashRoute);
 
     if (!demoMode) {
       await window.SalonService.ensureGuestAuth();

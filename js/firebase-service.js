@@ -1376,7 +1376,7 @@
       guestId,
       title,
       body,
-      url: './index.html'
+      url: './index.html#reminder'
     });
   }
 
@@ -1683,7 +1683,7 @@
         guestId,
         title: `💬 Válasz érkezett (${global.APP_CONFIG.SALON_NAME})`,
         body: trimmed.slice(0, 120),
-        url: './index.html#appointments'
+        url: './index.html#chat'
       }).catch((e) => ({ ok: false, error: String(e) }));
     }
     return Object.assign({}, msg, { _pushPromise: pushPromise });
