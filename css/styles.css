@@ -1740,3 +1740,525 @@ a {
   flex-direction: column;
   gap: 10px;
 }
+
+
+/* ==========================================================================
+   FORFEX DESIGN SYSTEM v2 – Letisztult, prémium szalon felület (Vendég + Admin)
+   ========================================================================== */
+
+.ui-ico {
+  width: 17px;
+  height: 17px;
+  stroke: currentColor;
+  fill: none;
+  stroke-width: 1.9;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+  flex-shrink: 0;
+  display: inline-block;
+  vertical-align: middle;
+}
+
+.ui-ico-sm {
+  width: 14px;
+  height: 14px;
+}
+
+/* Finomabb, modernebb fejléc & gombok */
+.app-header {
+  border-bottom: 1px solid color-mix(in srgb, var(--border) 90%, transparent);
+}
+
+.app-header-inner {
+  min-height: 60px;
+}
+
+.brand-title {
+  letter-spacing: -0.025em;
+  font-size: 1.12rem;
+}
+
+.brand-subtitle {
+  font-size: 0.78rem;
+  opacity: 0.85;
+}
+
+.icon-btn {
+  min-height: 38px;
+  padding: 0 12px;
+  border-radius: var(--radius-pill);
+  font-size: 0.82rem;
+  gap: 6px;
+}
+
+/* Finomabb, nyugodtabb kártya-hierarchia */
+.card {
+  border-radius: 22px;
+  padding: 20px;
+  margin-bottom: 14px;
+  box-shadow: 0 6px 22px rgba(0, 0, 0, 0.16);
+}
+
+[data-theme="female-light"] .card {
+  box-shadow: 0 6px 24px rgba(43, 33, 37, 0.055);
+}
+
+.card-eyebrow {
+  font-size: 0.7rem;
+  letter-spacing: 0.11em;
+  font-weight: 700;
+}
+
+.card-title {
+  font-size: 1.08rem;
+  letter-spacing: -0.015em;
+}
+
+/* ---------------- VENDÉG HERO: KÖVETKEZŐ IDŐPONT ---------------- */
+.hero-appt-card {
+  position: relative;
+  border: 1.5px solid var(--border-strong);
+  background: linear-gradient(
+    160deg,
+    color-mix(in srgb, var(--accent) 11%, var(--surface)) 0%,
+    var(--surface) 58%
+  );
+  padding: 22px 20px;
+  box-shadow: 0 14px 34px rgba(0, 0, 0, 0.24);
+}
+
+[data-theme="female-light"] .hero-appt-card {
+  background: linear-gradient(160deg, #FFFDFB 0%, #FAF3EC 100%);
+  box-shadow: 0 12px 32px rgba(197, 155, 109, 0.14);
+}
+
+.hero-top-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  margin-bottom: 12px;
+}
+
+.hero-top-left {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+
+.countdown-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  padding: 4px 10px;
+  border-radius: var(--radius-pill);
+  font-size: 0.74rem;
+  font-weight: 700;
+  letter-spacing: 0.02em;
+  background: var(--accent);
+  color: var(--accent-text);
+}
+
+.countdown-pill.is-today {
+  background: #16A34A;
+  color: #FFFFFF;
+}
+
+.hero-refresh-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 34px;
+  height: 34px;
+  border-radius: 50%;
+  border: 1px solid var(--border);
+  background: var(--bg-elevated);
+  color: var(--text-muted);
+  cursor: pointer;
+  transition: color 0.16s ease, border-color 0.16s ease, transform 0.2s ease;
+}
+
+.hero-refresh-btn:active {
+  transform: rotate(120deg) scale(0.94);
+  color: var(--accent);
+  border-color: var(--accent);
+}
+
+.hero-date {
+  font-family: var(--font-heading);
+  font-size: 1.48rem;
+  font-weight: 700;
+  line-height: 1.2;
+  letter-spacing: -0.025em;
+  color: var(--text);
+}
+
+.hero-time-row {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin-top: 8px;
+}
+
+.hero-time-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 1.02rem;
+  font-weight: 600;
+  color: var(--accent);
+}
+
+.hero-service-line {
+  margin-top: 10px;
+  padding: 9px 12px;
+  border-radius: 12px;
+  background: var(--surface-soft);
+  border: 1px solid var(--border);
+  font-size: 0.88rem;
+  font-weight: 500;
+  color: var(--text);
+}
+
+.hero-actions-row {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 8px;
+  margin-top: 16px;
+}
+
+.hero-actions-row .btn {
+  min-height: 44px;
+  padding: 8px 12px;
+  font-size: 0.84rem;
+  border-radius: 14px;
+}
+
+/* Összes jövőbeli időpont külön, könnyen elérhető kártya */
+.upcoming-appts-card {
+  padding: 0;
+  overflow: hidden;
+}
+
+.upcoming-appts-card .disclosure {
+  margin-top: 0;
+  border: none;
+  background: transparent;
+  border-radius: 0;
+}
+
+.upcoming-appts-card .disclosure-trigger {
+  padding: 16px 20px;
+  min-height: 60px;
+}
+
+.upcoming-appts-card .disclosure-body {
+  padding: 14px 18px 18px;
+}
+
+.upcoming-trigger-meta {
+  display: block;
+  font-size: 0.78rem;
+  font-weight: 400;
+  color: var(--text-muted);
+  margin-top: 2px;
+}
+
+/* Nyugodt, összecsukható Check-in kártya */
+.checkin-collapsible-card {
+  padding: 0;
+  overflow: hidden;
+}
+
+.checkin-collapsible-card > .disclosure {
+  margin-top: 0;
+  border: none;
+  background: transparent;
+  border-radius: 0;
+}
+
+.checkin-collapsible-card > .disclosure > .disclosure-trigger {
+  padding: 16px 20px;
+  min-height: 60px;
+}
+
+.checkin-collapsible-card > .disclosure > .disclosure-body {
+  padding: 14px 18px 18px;
+}
+
+/* Kompakt Frizura-állapot kártya (az időpontok alatt, elegáns arányokkal) */
+.health-card-compact {
+  display: flex;
+  align-items: center;
+  gap: 16px;
+  padding: 16px 18px;
+}
+
+.health-card-compact .health-ring-wrap {
+  width: 68px;
+  height: 68px;
+}
+
+.health-card-compact .health-ring {
+  width: 68px;
+  height: 68px;
+}
+
+.health-card-compact .health-percent {
+  font-size: 1.05rem;
+}
+
+.health-card-compact .health-label {
+  display: none;
+}
+
+.health-card-compact h2 {
+  font-size: 1rem;
+  margin: 0;
+}
+
+.health-card-compact .health-meta {
+  font-size: 0.82rem;
+  margin-top: 2px;
+}
+
+/* ---------------- ADMIN LETISZTULT KOMPONENSEK ---------------- */
+.avatar-dot {
+  width: 38px;
+  height: 38px;
+  border-radius: 50%;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  font-family: var(--font-heading);
+  font-size: 0.82rem;
+  font-weight: 700;
+  letter-spacing: 0.02em;
+  flex-shrink: 0;
+}
+
+.avatar-male {
+  background: rgba(200, 125, 85, 0.18);
+  color: #E3A07C;
+  border: 1px solid rgba(200, 125, 85, 0.35);
+}
+
+.avatar-female {
+  background: rgba(212, 163, 115, 0.18);
+  color: #E8C59E;
+  border: 1px solid rgba(212, 163, 115, 0.35);
+}
+
+.admin-day-summary {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  padding: 11px 16px;
+  border-radius: 16px;
+  background: var(--surface);
+  border: 1px solid var(--border);
+  margin-bottom: 14px;
+  font-size: 0.84rem;
+  color: var(--text-muted);
+}
+
+.admin-day-summary strong {
+  color: var(--text);
+}
+
+/* Admin Naptár idővonal-kártya */
+.admin-cal-card {
+  padding: 16px 18px;
+  position: relative;
+}
+
+.admin-cal-top {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 12px;
+}
+
+.admin-cal-time {
+  font-family: var(--font-heading);
+  font-size: 1.05rem;
+  font-weight: 700;
+  color: var(--accent);
+  letter-spacing: -0.01em;
+}
+
+.admin-cal-date {
+  font-size: 0.78rem;
+  color: var(--text-muted);
+  margin-top: 1px;
+}
+
+.admin-cal-guest-row {
+  display: flex;
+  align-items: center;
+  gap: 11px;
+  margin-top: 12px;
+}
+
+.admin-cal-guest-name {
+  font-size: 1.05rem;
+  font-weight: 700;
+  line-height: 1.25;
+  color: var(--text);
+}
+
+.admin-checkin-strip {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  margin-top: 10px;
+}
+
+.checkin-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  padding: 4px 10px;
+  border-radius: var(--radius-pill);
+  font-size: 0.77rem;
+  font-weight: 500;
+  background: var(--bg-elevated);
+  border: 1px solid var(--border);
+  color: var(--text-muted);
+}
+
+.checkin-pill.is-set {
+  background: var(--accent-soft);
+  border-color: var(--border-strong);
+  color: var(--text);
+  font-weight: 600;
+}
+
+/* Admin Vendéglista letisztult 2-soros fejléc */
+.guest-row-header {
+  display: flex;
+  align-items: center;
+  gap: 11px;
+  min-width: 0;
+  flex: 1;
+}
+
+.guest-row-info {
+  min-width: 0;
+  flex: 1;
+}
+
+.guest-row-top {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  flex-wrap: wrap;
+}
+
+.guest-row-name {
+  font-weight: 600;
+  font-size: 0.95rem;
+  color: var(--text);
+}
+
+.guest-row-meta {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 5px;
+  margin-top: 4px;
+}
+
+.micro-badge {
+  display: inline-flex;
+  align-items: center;
+  gap: 3px;
+  padding: 2px 7px;
+  border-radius: var(--radius-pill);
+  font-size: 0.7rem;
+  font-weight: 600;
+  background: var(--surface-soft);
+  border: 1px solid var(--border);
+  color: var(--text-muted);
+}
+
+.micro-badge-ok {
+  background: var(--success-soft);
+  border-color: rgba(22, 163, 74, 0.35);
+  color: #4ADE80;
+}
+
+.micro-badge-accent {
+  background: var(--accent-soft);
+  border-color: var(--border-strong);
+  color: var(--accent);
+}
+
+.micro-badge-danger {
+  background: var(--danger-soft);
+  border-color: rgba(220, 38, 38, 0.45);
+  color: #F87171;
+}
+
+/* Admin Inbox beszélgetés sor */
+.inbox-row {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: 12px 14px;
+  border-radius: 16px;
+  background: var(--surface);
+  border: 1px solid var(--border);
+  margin-bottom: 8px;
+  cursor: pointer;
+  transition: border-color 0.16s ease, background 0.16s ease;
+}
+
+.inbox-row.is-unread {
+  border-color: rgba(239, 68, 68, 0.65);
+  background: rgba(220, 38, 38, 0.09);
+}
+
+.inbox-row:active {
+  transform: scale(0.99);
+}
+
+/* IME-biztos Chat Modál (Samsung Keyboard ékezet-védelem: NINCS backdrop-filter vagy transform animáció!) */
+.modal-backdrop-ime {
+  backdrop-filter: none !important;
+  -webkit-backdrop-filter: none !important;
+  background: rgba(0, 0, 0, 0.78);
+}
+
+.modal-sheet-ime {
+  animation: none !important;
+  transform: none !important;
+  will-change: auto;
+}
+
+/* Keresősáv letisztultabb elrendezés */
+.search-bar-wrap {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin-bottom: 12px;
+}
+
+.search-bar-wrap .input {
+  flex: 1;
+  border-radius: 14px;
+  min-height: 44px;
+  padding: 10px 14px;
+}
+
+/* Finomabb alsó navigáció */
+.bottom-nav-inner .nav-item {
+  transition: color 0.16s ease;
+}
+
+.bottom-nav-inner .nav-item.active svg {
+  transform: translateY(-1px);
+}

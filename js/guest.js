@@ -474,12 +474,17 @@
     } catch (_) {}
 
     const nextContent = $('#nextApptContent');
+    const countdownEl = $('#nextApptCountdown');
     const lateWrap = $('#lateNoticeWrap');
     const lateBtn = $('#late10Btn');
     const lateStatus = $('#lateNoticeStatus');
     const checkinCard = $('#checkinCard');
+    const checkinSummaryMeta = $('#checkinSummaryMeta');
+    const upcomingCard = $('#upcomingApptsCard');
+    const upcomingPreviewMeta = $('#allApptsPreviewMeta');
 
     if (!nextAppt) {
+      if (countdownEl) countdownEl.classList.add('hidden');
       const pairingHint = !state.guest.paired
         ? 'A profilod párosításra vár – amint a fodrászod összeköti a neveddel a Google Naptárt, minden időpontod élőben megjelenik itt.'
         : 'Jelenleg nincs lefoglalt időpontod a naptárban.';
@@ -491,10 +496,10 @@
         <div class="no-appt-cta">
           <strong style="font-size:0.95rem;">Szeretnél új időpontot foglalni?</strong>
           <button class="btn btn-primary btn-block" id="homeRequestApptBtn" type="button">
-            💬 Üzenet az appban (Időpontkérés)
+            Üzenet az appban (Időpontkérés)
           </button>
-          ${msgUrl ? `<a class="btn btn-messenger btn-block" href="${esc(msgUrl)}" data-messenger-open="1">💬 Írás Facebook Messengeren</a>` : ''}
-          <a class="btn btn-secondary btn-block" href="tel:${esc(phoneRaw)}">📞 Hívás: ${esc(phoneDisp)}</a>
+          ${msgUrl ? `<a class="btn btn-messenger btn-block" href="${esc(msgUrl)}" data-messenger-open="1">Írás Facebook Messengeren</a>` : ''}
+          <a class="btn btn-secondary btn-block" href="tel:${esc(phoneRaw)}">Hívás: ${esc(phoneDisp)}</a>
         </div>
       `;
       const reqBtn = $('#homeRequestApptBtn');
@@ -506,31 +511,49 @@
       }
       lateWrap.classList.add('hidden');
       checkinCard.classList.add('hidden');
+      if (upcomingCard) upcomingCard.classList.add('hidden');
     } else {
+      if (upcomingCard) upcomingCard.classList.remove('hidden');
+      const now = new Date();
       const d = new Date(nextAppt.startIso);
-      const isToday = isSameCalendarDay(d, new Date());
+      const isToday = isSameCalendarDay(d, now);
+      const dayStartNow = new Date(now.getFullYear(), now.getMonth(), now.getDate()).getTime();
+      const dayStartTarget = new Date(d.getFullYear(), d.getMonth(), d.getDate()).getTime();
+      const diffDays = Math.round((dayStartTarget - dayStartNow) / 86400000);
+      if (countdownEl) {
+        countdownEl.classList.remove('hidden');
+        countdownEl.classList.toggle('is-today', isToday);
+        if (isToday) countdownEl.textContent = 'Ma';
+        else if (diffDays === 1) countdownEl.textContent = 'Holnap';
+        else if (diffDays < 14) countdownEl.textContent = `${diffDays} nap múlva`;
+        else countdownEl.textContent = `${Math.round(diffDays / 7)} hét múlva`;
+      }
+
       const ownerLabel = getApptOwnerLabel(nextAppt);
       const rsvpBadge = nextAppt.attendanceStatus === 'confirmed'
-        ? '<span class="badge badge-success">✅ Visszaigazolva: Ott leszek</span>'
+        ? '<span class="badge badge-success">✓ Visszaigazolva</span>'
         : nextAppt.attendanceStatus === 'cancelled'
-          ? '<span class="badge badge-danger">❌ Jelezted: Nem tudsz menni</span>'
+          ? '<span class="badge badge-danger">Lemondva</span>'
           : '';
       nextContent.innerHTML = `
-        <div class="next-appt-date">${esc(formatHuDateFull(nextAppt.startIso))}</div>
-        <div class="row-gap">
-          <span class="next-appt-time">🕒 ${esc(formatHuTimeRange(nextAppt.startIso, nextAppt.endIso))}</span>
+        <div class="hero-date">${esc(formatHuDateFull(nextAppt.startIso))}</div>
+        <div class="hero-time-row">
+          <span class="hero-time-chip">
+            <svg class="ui-ico ui-ico-sm" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/></svg>
+            ${esc(formatHuTimeRange(nextAppt.startIso, nextAppt.endIso))}
+          </span>
           <span class="badge">${nextAppt.durationMin || 60} perc</span>
           ${ownerLabel ? `<span class="badge badge-accent">${esc(ownerLabel)}</span>` : ''}
-          ${isToday ? '<span class="badge badge-success">Ma!</span>' : ''}
           ${rsvpBadge}
         </div>
-        ${nextAppt.title ? `<p class="small mt-1" style="font-weight:600;color:var(--text);">📝 ${esc(nextAppt.title)}</p>` : ''}
-        <div class="row-gap mt-2">
-          <button class="btn btn-sm btn-secondary" style="flex:1;" type="button" id="addNextToCalIcsBtn">
-            📅 Saját naptáramba
+        ${nextAppt.title ? `<div class="hero-service-line">${esc(nextAppt.title)}</div>` : ''}
+        <div class="hero-actions-row">
+          <button class="btn btn-secondary" type="button" id="addNextToCalIcsBtn">
+            <svg class="ui-ico ui-ico-sm" viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="4" width="18" height="17" rx="2"/><path d="M8 2v4M16 2v4M3 10h18M12 14v4M10 16h4"/></svg>
+            <span>Saját naptárba</span>
           </button>
-          <a class="btn btn-sm btn-ghost" style="flex:1;" href="${esc(buildGoogleCalendarUrl(nextAppt))}" target="_blank" rel="noopener">
-            📆 Google Naptár
+          <a class="btn btn-ghost" href="${esc(buildGoogleCalendarUrl(nextAppt))}" target="_blank" rel="noopener">
+            <span>Google Naptár</span>
           </a>
         </div>
       `;
@@ -539,9 +562,10 @@
         addNextBtn.addEventListener('click', () => downloadIcsForAppointments([nextAppt], 'forfex-kovetkezo-idopont.ics'));
       }
 
-      // Időpont napján aktív 10 perc késés gomb (más napokon inaktív tájékoztatóként látható, hogy a vendég mindig tudja, hol találja)
-      lateWrap.classList.remove('hidden');
+      // Időpont napján aktív 10 perc késés gomb (más napokon nem terheli a Hero kártyát inaktív gombbal)
       if (isToday) {
+        lateWrap.classList.remove('hidden');
+        lateBtn.classList.remove('hidden');
         if (nextAppt.lateAcknowledged && !nextAppt.lateNotice) {
           lateBtn.disabled = true;
           lateBtn.className = 'btn btn-secondary btn-block';
@@ -559,14 +583,23 @@
           lateStatus.textContent = 'Azonnali értesítést küld a fodrászodnak.';
         }
       } else {
+        lateWrap.classList.remove('hidden');
+        lateBtn.classList.add('hidden');
         lateBtn.disabled = true;
-        lateBtn.className = 'btn btn-secondary btn-block';
-        lateBtn.textContent = '⏱️ Késni fogok 10 percet';
-        lateStatus.textContent = 'Az időpontod napján (reggeltől) automatikusan aktív lesz ez a gomb.';
+        lateStatus.textContent = 'Az időpontod napján itt jelenik meg az egygombos 10 perces késés jelzés.';
       }
 
-      // Check-in kártya frissítése
+      // Check-in összefoglaló & állapot frissítése
       checkinCard.classList.remove('hidden');
+      const ciParts = [];
+      if (nextAppt.mood) ciParts.push(nextAppt.mood);
+      if (nextAppt.drink) ciParts.push(nextAppt.drink);
+      if (nextAppt.photoDataUrl) ciParts.push('Fotó csatolva');
+      if (checkinSummaryMeta) {
+        checkinSummaryMeta.textContent = ciParts.length
+          ? `Beállítva: ${ciParts.join(' · ')}`
+          : 'Hangulat, frissítő vagy inspirációs fotó megadása';
+      }
       $$('#moodChoices .choice-btn').forEach((b) => {
         b.classList.toggle('selected', b.dataset.mood === nextAppt.mood);
       });
@@ -592,6 +625,19 @@
     $('#allApptsTitle').textContent = hasFamily
       ? `Közös családi időpontok${famLabel} (${allFuture.length})`
       : `Összes lefoglalt időpontom (${allFuture.length})`;
+    if (upcomingPreviewMeta) {
+      if (allFuture.length > 1) {
+        const previewDates = allFuture
+          .slice(1, 3)
+          .map((a) => new Date(a.startIso).toLocaleDateString('hu-HU', { month: 'short', day: 'numeric' }))
+          .join(', ');
+        upcomingPreviewMeta.textContent = `További alkalmak: ${previewDates}${allFuture.length > 3 ? '…' : ''} · Koppints a megnyitáshoz`;
+      } else if (allFuture.length === 1) {
+        upcomingPreviewMeta.textContent = 'Koppints a részletekhez és naptárba mentéshez';
+      } else {
+        upcomingPreviewMeta.textContent = 'Jelenleg nincs további előjegyzett időpont';
+      }
+    }
     const body = $('#allApptsBody');
     if (!allFuture.length) {
       body.innerHTML = '<p class="muted small">Még nincs rögzített jövőbeli időpontod.</p>';
@@ -1744,19 +1790,18 @@
       if (manualSyncBusy) return;
       manualSyncBusy = true;
       const badge = $('#syncStatusBadge');
-      if (badge) badge.textContent = '⏳ Frissítés...';
+      if (badge) badge.style.opacity = '0.5';
       if (fromModal) showToast('Google Naptár szinkronizálása...');
       try {
         localStorage.setItem('forfex_last_cal_sync_v1', String(Date.now()));
         const res = await window.SalonService.triggerCalendarSync();
-        if (badge) badge.textContent = res && res.ok ? '✅ Frissítve' : '🔄 Frissítés';
         showToast(res && res.ok ? 'Időpontok frissítve!' : 'Élő szinkron aktív.');
         if (fromModal) $('#themeModal').classList.add('hidden');
       } finally {
         setTimeout(() => {
           manualSyncBusy = false;
-          if (badge) badge.textContent = '🔄 Frissítés';
-        }, 2500);
+          if (badge) badge.style.opacity = '1';
+        }, 1200);
       }
     };
 
@@ -1912,18 +1957,26 @@
       toggleChatBtn.addEventListener('click', () => openGuestChat(false));
     }
 
+    let isGuestChatComposing = false;
     const resizeGuestChatInp = () => {
+      if (isGuestChatComposing) return;
       const el = $('#guestChatInput');
       if (!el) return;
-      el.style.height = 'auto';
-      el.style.height = `${Math.min(120, Math.max(46, el.scrollHeight))}px`;
+      const curH = el.offsetHeight;
+      if (!el.value) {
+        if (curH !== 46) el.style.height = '46px';
+        return;
+      }
+      if (el.scrollHeight > curH + 2) {
+        el.style.height = `${Math.min(120, el.scrollHeight)}px`;
+      }
     };
     const sendGuestMsg = async () => {
       const inp = $('#guestChatInput');
-      const text = (inp.value || '').trim();
+      const text = (inp.value || '').trim().slice(0, 500);
       if (!text || !state.guest) return;
       inp.value = '';
-      resizeGuestChatInp();
+      inp.style.height = '46px';
       await window.SalonService.sendChatMessage(state.guestId, 'guest', text, state.guest.name);
       showToast('Üzenet elküldve a fodrászodnak!');
     };
@@ -1931,9 +1984,14 @@
     if (sendBtn) sendBtn.addEventListener('click', sendGuestMsg);
     const chatInp = $('#guestChatInput');
     if (chatInp) {
+      chatInp.addEventListener('compositionstart', () => { isGuestChatComposing = true; });
+      chatInp.addEventListener('compositionend', () => {
+        isGuestChatComposing = false;
+        resizeGuestChatInp();
+      });
       chatInp.addEventListener('input', resizeGuestChatInp);
       chatInp.addEventListener('keydown', (e) => {
-        if (e.isComposing || e.keyCode === 229) return;
+        if (isGuestChatComposing || e.isComposing || e.keyCode === 229) return;
         if (e.key === 'Enter' && !e.shiftKey) {
           e.preventDefault();
           sendGuestMsg();

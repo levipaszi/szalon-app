@@ -17,7 +17,7 @@
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
   <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=Playfair+Display:wght@500;600;700&family=Plus+Jakarta+Sans:wght@400;500;600;700&family=Space+Grotesk:wght@500;600;700&display=swap" rel="stylesheet" />
-  <link rel="stylesheet" href="./css/styles.css?v=22" />
+  <link rel="stylesheet" href="./css/styles.css?v=23" />
   <script>
     if (new URLSearchParams(window.location.search).get('admin') === '1') {
       window.location.replace('./admin.html');
@@ -34,16 +34,16 @@
       </div>
       <div class="header-actions">
         <button class="icon-btn" id="guestHeaderChatBtn" type="button" aria-label="Üzenetek">
-          <span>✉️</span>
+          <svg class="ui-ico" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 6h16a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2H4a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2z"/><path d="m22 8-10 6L2 8"/></svg>
           <span id="guestHeaderChatCount" style="font-weight:700;">0</span>
         </button>
         <button class="icon-btn hidden" id="guestInstallHeaderBtn" type="button" aria-label="Telepítés a kezdőképernyőre">
-          <span>📲</span>
+          <svg class="ui-ico" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3v12m0 0-4-4m4 4 4-4"/><path d="M4 17v2a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-2"/></svg>
           <span>Telepítés</span>
         </button>
         <button class="icon-btn" id="openThemeBtn" type="button" aria-label="Téma és profil">
           <span id="themeBadgeIcon">✦</span>
-          <span>Stílus</span>
+          <span>Profil</span>
         </button>
       </div>
     </div>
@@ -84,8 +84,124 @@
       <!-- Csak Androidon megjelenő, egyszeri, elrejthető 4 mp-es akku/értesítés tipp -->
       <div id="androidBatteryTipBox" class="hidden"></div>
 
-      <!-- Frizura-állapot % kártya -->
-      <div class="card health-card">
+      <!-- 1. HERO: Következő időpont kiemelt kártya (A legfontosabb rögtön legfelül!) -->
+      <div class="card hero-appt-card" id="nextApptCard">
+        <div class="hero-top-row">
+          <div class="hero-top-left">
+            <div class="card-eyebrow" style="margin-bottom:0;">Következő időpontod</div>
+            <span id="nextApptCountdown" class="countdown-pill hidden"></span>
+          </div>
+          <button type="button" class="hero-refresh-btn" id="syncStatusBadge" title="Időpontok azonnali frissítése" aria-label="Időpontok frissítése">
+            <svg class="ui-ico ui-ico-sm" viewBox="0 0 24 24" aria-hidden="true"><path d="M21 12a9 9 0 1 1-2.64-6.36"/><path d="M21 3v6h-6"/></svg>
+          </button>
+        </div>
+        <div id="nextApptContent">
+          <p class="muted mt-1">Időpontok betöltése...</p>
+        </div>
+
+        <!-- Időpont napján aktív 10 perc késés gomb -->
+        <div id="lateNoticeWrap" class="hidden mt-2">
+          <button class="btn btn-danger btn-block" id="late10Btn" type="button">
+            Késni fogok 10 percet
+          </button>
+          <p class="small muted mt-1" id="lateNoticeStatus" style="text-align:center;"></p>
+        </div>
+      </div>
+
+      <!-- 2. Összes jövőbeli időpont – 1 koppintással elérhető külön kártyán! -->
+      <div class="card upcoming-appts-card" id="upcomingApptsCard">
+        <div class="disclosure" id="allApptsDisclosure">
+          <button class="disclosure-trigger" type="button" data-disclosure="allApptsDisclosure">
+            <div style="min-width:0;flex:1;">
+              <div style="display:flex;align-items:center;gap:8px;">
+                <svg class="ui-ico" style="color:var(--accent);" viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="4" width="18" height="17" rx="2"/><path d="M8 2v4M16 2v4M3 10h18"/></svg>
+                <span id="allApptsTitle">Összes lefoglalt időpontom (0)</span>
+              </div>
+              <span id="allApptsPreviewMeta" class="upcoming-trigger-meta">Jövőbeli időpontjaid és egyenkénti naptárba mentés</span>
+            </div>
+            <span class="disclosure-chevron">▾</span>
+          </button>
+          <div class="disclosure-body" id="allApptsBody">
+            <p class="muted small">Nincs további előjegyzett időpont.</p>
+          </div>
+        </div>
+      </div>
+
+      <!-- 3. Check-in (Hangulat, Frissítő, Inspirációs fotó) – nyugodt, összecsukható fiók -->
+      <div class="card checkin-collapsible-card" id="checkinCard">
+        <div class="disclosure" id="checkinDisclosure">
+          <button class="disclosure-trigger" type="button" data-disclosure="checkinDisclosure">
+            <div style="min-width:0;flex:1;">
+              <div style="display:flex;align-items:center;gap:8px;">
+                <svg class="ui-ico" style="color:var(--accent);" viewBox="0 0 24 24" aria-hidden="true"><path d="M18 8h1a4 4 0 0 1 0 8h-1"/><path d="M2 8h16v9a4 4 0 0 1-4 4H6a4 4 0 0 1-4-4V8z"/><line x1="6" y1="2" x2="6" y2="4"/><line x1="10" y1="2" x2="10" y2="4"/><line x1="14" y1="2" x2="14" y2="4"/></svg>
+                <span>Készülődés a következő alkalomra</span>
+              </div>
+              <span id="checkinSummaryMeta" class="upcoming-trigger-meta">Hangulat, frissítő vagy inspirációs fotó</span>
+            </div>
+            <span class="disclosure-chevron">▾</span>
+          </button>
+          <div class="disclosure-body">
+            <div>
+              <span class="form-label">Hangulat</span>
+              <div class="choice-grid" id="moodChoices">
+                <button class="choice-btn" type="button" data-mood="Beszélgessünk">
+                  <span class="choice-icon">💬</span>
+                  <span>Beszélgessünk</span>
+                </button>
+                <button class="choice-btn" type="button" data-mood="Ma csendes alkalmat kérek">
+                  <span class="choice-icon">🌿</span>
+                  <span>Ma csendes alkalmat kérek</span>
+                </button>
+                <button class="choice-btn" type="button" data-mood="Sietek, csak a lényegre">
+                  <span class="choice-icon">⚡</span>
+                  <span>Sietek, csak a lényegre</span>
+                </button>
+              </div>
+            </div>
+
+            <div class="mt-2">
+              <span class="form-label">Frissítő</span>
+              <div class="choice-grid" id="drinkChoices">
+                <button class="choice-btn" type="button" data-drink="Eszpresszót kérek">
+                  <span class="choice-icon">☕</span>
+                  <span>Eszpresszót kérek</span>
+                </button>
+                <button class="choice-btn" type="button" data-drink="Teát kérek">
+                  <span class="choice-icon">🍵</span>
+                  <span>Teát kérek</span>
+                </button>
+                <button class="choice-btn" type="button" data-drink="Most nem kérek">
+                  <span class="choice-icon">💧</span>
+                  <span>Most nem kérek</span>
+                </button>
+              </div>
+            </div>
+
+            <!-- Inspirációs fotó feltöltése -->
+            <div class="disclosure mt-2" id="photoDisclosure">
+              <button class="disclosure-trigger" type="button" data-disclosure="photoDisclosure">
+                <span>📸 Inspirációs fotó küldése (opcionális)</span>
+                <span class="disclosure-chevron">▾</span>
+              </button>
+              <div class="disclosure-body">
+                <p class="muted small">Tölts fel egy képet az elképzelésedről, hogy a fodrászod már érkezés előtt lássa.</p>
+                <div class="form-group mt-2">
+                  <input class="input" type="file" id="inspoPhotoInput" accept="image/*" />
+                  <img id="inspoPhotoPreview" class="photo-preview hidden" alt="Inspirációs fotó előnézet" />
+                </div>
+                <div class="form-group">
+                  <label class="form-label" for="inspoPhotoNote">Rövid megjegyzés a képhez</label>
+                  <textarea class="textarea" id="inspoPhotoNote" placeholder="Pl. ilyen hosszra gondoltam, elöl kicsit lépcsőzve..."></textarea>
+                </div>
+                <button class="btn btn-primary btn-block" id="saveInspoBtn" type="button">Inspiráció mentése</button>
+              </div>
+            </div>
+          </div>
+        </div>
+      </div>
+
+      <!-- 4. Kompakt Frizura-állapot % kártya (az időpontok alatt) -->
+      <div class="card health-card health-card-compact">
         <div class="health-ring-wrap">
           <svg class="health-ring" viewBox="0 0 112 112" aria-hidden="true">
             <circle class="health-ring-bg" cx="56" cy="56" r="46"></circle>
@@ -100,98 +216,6 @@
           <div class="card-eyebrow">Frizura-állapot</div>
           <h2 id="healthHeadline">Számolás...</h2>
           <p class="health-meta" id="healthMeta">Az utolsó látogatásod alapján.</p>
-        </div>
-      </div>
-
-      <!-- Következő időpont kiemelt kártya -->
-      <div class="card card-accent" id="nextApptCard">
-        <div class="row-between">
-          <div class="card-eyebrow">Következő időpontod</div>
-          <button type="button" class="badge badge-accent" id="syncStatusBadge" style="border:none;cursor:pointer;" title="Időpontok azonnali frissítése">🔄 Frissítés</button>
-        </div>
-        <div id="nextApptContent">
-          <p class="muted mt-1">Időpontok betöltése...</p>
-        </div>
-
-        <!-- Időpont napján megjelenő 10 perc késés gomb -->
-        <div id="lateNoticeWrap" class="hidden mt-2">
-          <button class="btn btn-danger btn-block" id="late10Btn" type="button">
-            ⏱️ Késni fogok 10 percet
-          </button>
-          <p class="small muted mt-1" id="lateNoticeStatus"></p>
-        </div>
-
-        <!-- Progressive Disclosure: Összes jövőbeli időpont évszámos bontásban -->
-        <div class="disclosure" id="allApptsDisclosure">
-          <button class="disclosure-trigger" type="button" data-disclosure="allApptsDisclosure">
-            <span id="allApptsTitle">Összes lefoglalt időpontom (0)</span>
-            <span class="disclosure-chevron">▾</span>
-          </button>
-          <div class="disclosure-body" id="allApptsBody">
-            <p class="muted">Nincs további előjegyzett időpont.</p>
-          </div>
-        </div>
-      </div>
-
-      <!-- Check-in kártya (Hangulat & Frissítő a következő alkalomra) -->
-      <div class="card" id="checkinCard">
-        <div class="card-eyebrow">Check-in a következő alkalomra</div>
-        <h2 class="card-title">Hogyan érkezel legközelebb?</h2>
-
-        <div class="mt-2">
-          <span class="form-label">Hangulat</span>
-          <div class="choice-grid" id="moodChoices">
-            <button class="choice-btn" type="button" data-mood="Beszélgessünk">
-              <span class="choice-icon">💬</span>
-              <span>Beszélgessünk</span>
-            </button>
-            <button class="choice-btn" type="button" data-mood="Ma csendes alkalmat kérek">
-              <span class="choice-icon">🌿</span>
-              <span>Ma csendes alkalmat kérek</span>
-            </button>
-            <button class="choice-btn" type="button" data-mood="Sietek, csak a lényegre">
-              <span class="choice-icon">⚡</span>
-              <span>Sietek, csak a lényegre</span>
-            </button>
-          </div>
-        </div>
-
-        <div class="mt-2">
-          <span class="form-label">Frissítő</span>
-          <div class="choice-grid" id="drinkChoices">
-            <button class="choice-btn" type="button" data-drink="Eszpresszót kérek">
-              <span class="choice-icon">☕</span>
-              <span>Eszpresszót kérek</span>
-            </button>
-            <button class="choice-btn" type="button" data-drink="Teát kérek">
-              <span class="choice-icon">🍵</span>
-              <span>Teát kérek</span>
-            </button>
-            <button class="choice-btn" type="button" data-drink="Most nem kérek">
-              <span class="choice-icon">💧</span>
-              <span>Most nem kérek</span>
-            </button>
-          </div>
-        </div>
-
-        <!-- Progressive Disclosure: Inspirációs fotó feltöltése -->
-        <div class="disclosure mt-2" id="photoDisclosure">
-          <button class="disclosure-trigger" type="button" data-disclosure="photoDisclosure">
-            <span>📸 Inspirációs fotó küldése (opcionális)</span>
-            <span class="disclosure-chevron">▾</span>
-          </button>
-          <div class="disclosure-body">
-            <p class="muted small">Tölts fel egy képet az elképzelésedről, hogy a fodrászod már érkezés előtt lássa.</p>
-            <div class="form-group mt-2">
-              <input class="input" type="file" id="inspoPhotoInput" accept="image/*" />
-              <img id="inspoPhotoPreview" class="photo-preview hidden" alt="Inspirációs fotó előnézet" />
-            </div>
-            <div class="form-group">
-              <label class="form-label" for="inspoPhotoNote">Rövid megjegyzés a képhez</label>
-              <textarea class="textarea" id="inspoPhotoNote" placeholder="Pl. ilyen hosszra gondoltam, elöl kicsit lépcsőzve..."></textarea>
-            </div>
-            <button class="btn btn-primary btn-block" id="saveInspoBtn" type="button">Inspiráció mentése</button>
-          </div>
         </div>
       </div>
     </section>
@@ -245,7 +269,7 @@
             <div class="chat-empty">Írj nyugodtan egy üzenetet – a fodrászod azonnal értesítést kap róla!</div>
           </div>
           <div class="chat-input-row">
-            <textarea class="input chat-textarea" id="guestChatInput" rows="1" maxlength="500" lang="hu" autocomplete="on" autocorrect="on" autocapitalize="sentences" spellcheck="true" enterkeyhint="send" placeholder="Írj üzenetet a fodrászodnak..."></textarea>
+            <textarea class="input chat-textarea" id="guestChatInput" rows="1" lang="hu" autocomplete="on" autocorrect="on" autocapitalize="sentences" spellcheck="true" enterkeyhint="send" placeholder="Írj üzenetet a fodrászodnak..."></textarea>
             <button class="btn btn-primary" id="guestChatSendBtn" type="button">Küldés</button>
           </div>
         </div>
@@ -522,11 +546,11 @@
   <script src="https://www.gstatic.com/firebasejs/10.14.1/firebase-auth-compat.js"></script>
   <script src="https://www.gstatic.com/firebasejs/10.14.1/firebase-firestore-compat.js"></script>
   <script src="https://www.gstatic.com/firebasejs/10.14.1/firebase-messaging-compat.js"></script>
-  <script src="./js/config.js?v=51"></script>
-  <script src="./js/firebase-service.js?v=51"></script>
-  <script src="./js/pwa-ux.js?v=51"></script>
-  <script src="./js/haircare-data.js?v=51"></script>
-  <script src="./js/guest.js?v=51"></script>
+  <script src="./js/config.js?v=52"></script>
+  <script src="./js/firebase-service.js?v=52"></script>
+  <script src="./js/pwa-ux.js?v=52"></script>
+  <script src="./js/haircare-data.js?v=52"></script>
+  <script src="./js/guest.js?v=52"></script>
   <script>
     // Öngyógyító védelem: ha CSS vagy JS bármilyen okból (pl. beragadt gyorsítótár) nem töltődött be, automatikusan takarít és újratölt!
     window.addEventListener('load', function () {

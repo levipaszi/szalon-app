@@ -16,7 +16,7 @@
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
   <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=Space+Grotesk:wght@500;600;700&display=swap" rel="stylesheet" />
-  <link rel="stylesheet" href="./css/styles.css?v=22" />
+  <link rel="stylesheet" href="./css/styles.css?v=23" />
 </head>
 <body>
   <!-- Fejléc -->
@@ -28,17 +28,19 @@
       </div>
       <div class="header-actions">
         <button class="icon-btn" id="adminHeaderChatBtn" type="button" title="Olvasatlan üzenetek" style="position:relative;">
-          <span>✉️</span>
+          <svg class="ui-ico" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 6h16a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2H4a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2z"/><path d="m22 8-10 6L2 8"/></svg>
           <span id="adminHeaderChatCount" style="font-weight:700;">0</span>
         </button>
         <button class="icon-btn hidden" id="adminInstallHeaderBtn" type="button" title="Telepítés a telefon asztalára">
-          <span>📲</span>
+          <svg class="ui-ico" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3v12m0 0-4-4m4 4 4-4"/><path d="M4 17v2a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-2"/></svg>
           <span>App</span>
         </button>
-        <button class="icon-btn" id="adminSyncBtn" type="button" title="Google Naptár szinkronizálása">
-          <span>🔄</span>
+        <button class="icon-btn" id="adminSyncBtn" type="button" title="Google Naptár szinkronizálása" aria-label="Naptár szinkronizálása">
+          <svg class="ui-ico" viewBox="0 0 24 24" aria-hidden="true"><path d="M21 12a9 9 0 1 1-2.64-6.36"/><path d="M21 3v6h-6"/></svg>
         </button>
-        <button class="icon-btn" id="adminLockBtn" type="button" title="Zárolás">🔒</button>
+        <button class="icon-btn" id="adminLockBtn" type="button" title="Zárolás" aria-label="Zárolás">
+          <svg class="ui-ico" viewBox="0 0 24 24" aria-hidden="true"><rect x="4" y="11" width="16" height="10" rx="2"/><path d="M8 11V7a4 4 0 0 1 8 0v4"/></svg>
+        </button>
       </div>
     </div>
   </header>
@@ -474,9 +476,9 @@
     </div>
   </div>
 
-  <!-- Admin Chat válasz modál -->
-  <div id="adminChatModal" class="modal-backdrop hidden">
-    <div class="modal-sheet">
+  <!-- Admin Chat válasz modál (IME-biztos: nincs backdrop-filter/transform, hogy a Samsung billentyűzet ékezetei 100%-osan működjenek!) -->
+  <div id="adminChatModal" class="modal-backdrop modal-backdrop-ime hidden">
+    <div class="modal-sheet modal-sheet-ime">
       <div class="row-between">
         <h2 id="adminChatTitle">Üzenetváltás</h2>
         <button class="icon-btn" id="closeAdminChatModal" type="button">✕</button>
@@ -487,7 +489,7 @@
       </div>
       <div class="chat-thread" id="adminChatThread"></div>
       <div class="chat-input-row">
-        <textarea class="input chat-textarea" id="adminChatInput" rows="1" maxlength="500" lang="hu" autocomplete="on" autocorrect="on" autocapitalize="sentences" spellcheck="true" enterkeyhint="send" placeholder="Válasz írása a vendégnek..."></textarea>
+        <textarea class="input chat-textarea" id="adminChatInput" rows="1" lang="hu" autocomplete="on" autocorrect="on" autocapitalize="sentences" spellcheck="true" enterkeyhint="send" placeholder="Válasz írása a vendégnek..."></textarea>
         <button class="btn btn-primary" id="adminChatSendBtn" type="button">Küldés</button>
       </div>
       <button class="btn btn-ghost btn-sm btn-block mt-2" id="adminChatClearBtn" type="button">
@@ -543,11 +545,11 @@
   <script src="https://www.gstatic.com/firebasejs/10.14.1/firebase-auth-compat.js"></script>
   <script src="https://www.gstatic.com/firebasejs/10.14.1/firebase-firestore-compat.js"></script>
   <script src="https://www.gstatic.com/firebasejs/10.14.1/firebase-messaging-compat.js"></script>
-  <script src="./js/config.js?v=51"></script>
-  <script src="./js/firebase-service.js?v=51"></script>
-  <script src="./js/pwa-ux.js?v=51"></script>
-  <script src="./js/qrcode-gen.js?v=51"></script>
-  <script src="./js/admin.js?v=51"></script>
+  <script src="./js/config.js?v=52"></script>
+  <script src="./js/firebase-service.js?v=52"></script>
+  <script src="./js/pwa-ux.js?v=52"></script>
+  <script src="./js/qrcode-gen.js?v=52"></script>
+  <script src="./js/admin.js?v=52"></script>
   <script>
     window.addEventListener('load', function () {
       setTimeout(function () {

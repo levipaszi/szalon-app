@@ -126,6 +126,13 @@
     return m;
   }
 
+  function guestInitials(name) {
+    const parts = String(name || '?').trim().split(/\s+/).filter(Boolean);
+    if (!parts.length) return '?';
+    if (parts.length === 1) return parts[0].slice(0, 2).toUpperCase();
+    return (parts[0][0] + parts[parts.length - 1][0]).toUpperCase();
+  }
+
   // ---------------- BIOMETRIKUS AZONOSÍTÁS (WebAuthn: Face ID / Ujjlenyomat) ----------------
   function bufToB64Url(buf) {
     const bytes = new Uint8Array(buf);
@@ -526,83 +533,102 @@
       return;
     }
 
-    container.innerHTML = filtered
-      .map((appt) => {
-        const g = gMap[appt.guestId] || {};
-        const isMale = g.gender === 'male';
-        const genderBadge = isMale
-          ? `<span class="badge badge-male">● Férfi</span>`
-          : `<span class="badge badge-female">● Női</span>`;
+    const totalMin = filtered.reduce((acc, a) => acc + (Number(a.durationMin) || 60), 0);
+    const hrs = Math.floor(totalMin / 60);
+    const mins = totalMin % 60;
+    const durSummary = hrs > 0 ? `${hrs} óra${mins ? ' ' + mins + ' perc' : ''}` : `${mins} perc`;
+    const filterTitle = state.calFilter === 'today' ? 'Ma' : state.calFilter === 'upcoming' ? 'Következő 14 nap' : 'Összes jövőbeli';
+    const summaryStrip = `
+      <div class="admin-day-summary">
+        <span><strong>${filterTitle}:</strong> ${filtered.length} időpont</span>
+        <span>${durSummary}</span>
+      </div>`;
 
-        const lateBadge = appt.lateNotice
-          ? `<span class="badge badge-danger">⏱️ +10 perc késés!</span>
-             <button class="btn btn-sm btn-ghost" style="min-height:28px;padding:2px 8px;font-size:0.76rem;" type="button" data-dismiss-late="${appt.id}">✕ Törlés</button>`
-          : '';
+    container.innerHTML =
+      summaryStrip +
+      filtered
+        .map((appt) => {
+          const g = gMap[appt.guestId] || {};
+          const displayName = g.name || appt.title || 'Vendég';
+          const isMale = g.gender === 'male';
+          const avatarCls = isMale ? 'avatar-male' : 'avatar-female';
 
-        const rsvpBadge = appt.attendanceStatus === 'confirmed'
-          ? `<span class="badge badge-success">✅ Ott lesz</span>`
-          : appt.attendanceStatus === 'cancelled'
-            ? `<span class="badge badge-danger">❌ LEMONDTA (Nem tud jönni!)</span>${!appt.attendanceAlertDismissed ? `<button class="btn btn-sm btn-ghost" style="min-height:28px;padding:2px 8px;font-size:0.76rem;" type="button" data-dismiss-rsvp="${appt.id}">✕ Jelzés törlése</button>` : ''}`
-            : appt.reminderPending
-              ? `<span class="badge badge-accent">⏳ Visszajelzésre vár</span>`
-              : '';
+          const lateBadge = appt.lateNotice
+            ? `<span class="badge badge-danger">⏱️ +10 perc késés</span>
+               <button class="btn btn-sm btn-ghost" style="min-height:26px;padding:2px 8px;font-size:0.74rem;" type="button" data-dismiss-late="${appt.id}">✕</button>`
+            : '';
 
-        const photoBlock = appt.photoDataUrl || appt.photoNote
-          ? `
-            <div class="disclosure mt-2" id="adminPhoto_${appt.id}">
-              <button class="disclosure-trigger" type="button" data-disclosure="adminPhoto_${appt.id}">
-                <span>📸 Inspirációs fotó / megjegyzés</span>
-                <span class="disclosure-chevron">▾</span>
-              </button>
-              <div class="disclosure-body">
-                ${
-                  appt.photoDataUrl
-                    ? `
-                      <img class="photo-preview photo-preview-clickable" src="${appt.photoDataUrl}" alt="Inspiráció" data-zoom-photo="${appt.id}" title="Koppints a nagyításhoz" />
-                      <div class="row-gap mt-2">
-                        <button class="btn btn-secondary btn-sm" style="flex:1;" type="button" data-zoom-photo="${appt.id}">🔍 Belenagyítás</button>
-                        <button class="btn btn-primary btn-sm" style="flex:1;" type="button" data-download-photo="${appt.id}">⬇ Letöltés</button>
-                      </div>`
-                    : ''
-                }
-                ${appt.photoNote ? `<p class="small mt-2">${esc(appt.photoNote)}</p>` : ''}
-              </div>
-            </div>`
-          : '';
+          const rsvpBadge = appt.attendanceStatus === 'confirmed'
+            ? `<span class="badge badge-success">✓ Ott lesz</span>`
+            : appt.attendanceStatus === 'cancelled'
+              ? `<span class="badge badge-danger">✕ Lemondta</span>${!appt.attendanceAlertDismissed ? `<button class="btn btn-sm btn-ghost" style="min-height:26px;padding:2px 8px;font-size:0.74rem;" type="button" data-dismiss-rsvp="${appt.id}">✕</button>` : ''}`
+              : appt.reminderPending
+                ? `<span class="badge badge-accent">Visszajelzésre vár</span>`
+                : '';
 
-        return `
-          <div class="card">
-            <div class="row-between">
-              <div>
-                <div class="row-gap">
-                  ${genderBadge}
+          const photoBlock = appt.photoDataUrl || appt.photoNote
+            ? `
+              <div class="disclosure mt-2" id="adminPhoto_${appt.id}">
+                <button class="disclosure-trigger" type="button" data-disclosure="adminPhoto_${appt.id}">
+                  <span>📸 Inspirációs fotó / megjegyzés</span>
+                  <span class="disclosure-chevron">▾</span>
+                </button>
+                <div class="disclosure-body">
+                  ${
+                    appt.photoDataUrl
+                      ? `
+                        <img class="photo-preview photo-preview-clickable" src="${appt.photoDataUrl}" alt="Inspiráció" data-zoom-photo="${appt.id}" title="Koppints a nagyításhoz" />
+                        <div class="row-gap mt-2">
+                          <button class="btn btn-secondary btn-sm" style="flex:1;" type="button" data-zoom-photo="${appt.id}">🔍 Belenagyítás</button>
+                          <button class="btn btn-primary btn-sm" style="flex:1;" type="button" data-download-photo="${appt.id}">⬇ Letöltés</button>
+                        </div>`
+                      : ''
+                  }
+                  ${appt.photoNote ? `<p class="small mt-2">${esc(appt.photoNote)}</p>` : ''}
+                </div>
+              </div>`
+            : '';
+
+          return `
+            <div class="card admin-cal-card">
+              <div class="admin-cal-top">
+                <div>
+                  <div class="admin-cal-time">${esc(formatTimeRange(appt.startIso, appt.endIso))}</div>
+                  <div class="admin-cal-date">${esc(formatHuDateFull(appt.startIso))}</div>
+                </div>
+                <div class="row-gap" style="justify-content:flex-end;">
                   <span class="badge">${appt.durationMin || 60} perc</span>
                   ${lateBadge}
                   ${rsvpBadge}
                 </div>
-                <h3 class="mt-1">${esc(g.name || appt.title || 'Vendég')}</h3>
-                <div class="small muted">${esc(formatHuDateFull(appt.startIso))} · <strong>${esc(formatTimeRange(appt.startIso, appt.endIso))}</strong></div>
               </div>
-            </div>
 
-            <div class="row-gap mt-2">
-              <span class="badge">💬 ${esc(appt.mood || 'Hangulat nincs megadva')}</span>
-              <span class="badge">☕ ${esc(appt.drink || 'Frissítő nincs megadva')}</span>
-            </div>
+              <div class="admin-cal-guest-row">
+                <span class="avatar-dot ${avatarCls}">${esc(guestInitials(displayName))}</span>
+                <div style="min-width:0;flex:1;">
+                  <div class="admin-cal-guest-name">${esc(displayName)}</div>
+                  ${appt.title && appt.title !== displayName ? `<div class="small muted">${esc(appt.title)}</div>` : ''}
+                </div>
+              </div>
 
-            ${photoBlock}
+              <div class="admin-checkin-strip">
+                <span class="checkin-pill ${appt.mood ? 'is-set' : ''}">💬 ${esc(appt.mood || 'Nincs hangulat')}</span>
+                <span class="checkin-pill ${appt.drink ? 'is-set' : ''}">☕ ${esc(appt.drink || 'Nincs frissítő')}</span>
+              </div>
 
-            <div class="row-gap mt-2">
-              <button class="btn btn-secondary" style="flex:1;" type="button" data-open-reminder="${appt.id}">
-                🔔 Emlékeztető
-              </button>
-              <button class="btn btn-primary" type="button" data-cal-chat="${appt.guestId}">
-                💬 Üzenet
-              </button>
-            </div>
-          </div>`;
-      })
-      .join('');
+              ${photoBlock}
+
+              <div class="row-gap mt-2">
+                <button class="btn btn-secondary btn-sm" style="flex:1;min-height:42px;" type="button" data-open-reminder="${appt.id}">
+                  🔔 Emlékeztető
+                </button>
+                <button class="btn btn-primary btn-sm" style="flex:1;min-height:42px;" type="button" data-cal-chat="${appt.guestId}">
+                  💬 Üzenet
+                </button>
+              </div>
+            </div>`;
+        })
+        .join('');
 
     $$('[data-cal-chat]').forEach((btn) => {
       btn.addEventListener('click', () => openAdminChat(btn.dataset.calChat));
@@ -1042,27 +1068,28 @@
             );
             const seenBadge = !unread && lastFromAdmin
               ? (guestSeenLast
-                  ? '<span class="badge badge-success" title="A vendég elolvasta az üzenetedet">✓✓ Látta</span>'
-                  : '<span class="badge" title="Még nem nyitotta meg a vendég">✓ Elküldve</span>')
+                  ? '<span class="micro-badge micro-badge-ok" title="A vendég elolvasta az üzenetedet">✓✓ Látta</span>'
+                  : '<span class="micro-badge" title="Még nem nyitotta meg a vendég">✓ Elküldve</span>')
               : '';
             const timeStr = g.lastMessageAt
               ? new Date(g.lastMessageAt).toLocaleString('hu-HU', { month: 'short', day: 'numeric', hour: '2-digit', minute: '2-digit' })
               : '';
+            const avCls = g.gender === 'male' ? 'avatar-male' : 'avatar-female';
             return `
-              <div class="appt-list-item mt-1" style="${unread > 0 ? 'border-color:#EF4444;background:rgba(220,38,38,0.1);' : ''}">
+              <div class="inbox-row ${unread > 0 ? 'is-unread' : ''}" data-inbox-open="${g.id}">
+                <span class="avatar-dot ${avCls}">${esc(guestInitials(g.name))}</span>
                 <div style="min-width:0;flex:1;">
-                  <div class="row-gap">
-                    <strong>${esc(g.name)}</strong>
-                    ${unread > 0 ? `<span class="badge badge-danger">${unread} új</span>` : seenBadge}
-                    ${timeStr ? `<span class="small muted">${esc(timeStr)}</span>` : ''}
+                  <div class="row-between" style="gap:6px;">
+                    <strong style="font-size:0.95rem;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;">${esc(g.name)}</strong>
+                    ${timeStr ? `<span class="small muted" style="font-size:0.74rem;flex-shrink:0;">${esc(timeStr)}</span>` : ''}
                   </div>
-                  <div class="small muted" style="white-space:nowrap;overflow:hidden;text-overflow:ellipsis;margin-top:2px;">
-                    ${esc(g.lastMessagePreview || 'Üzenet megnyitása...')}
+                  <div class="row-between" style="gap:8px;margin-top:3px;">
+                    <span class="small muted" style="white-space:nowrap;overflow:hidden;text-overflow:ellipsis;">
+                      ${esc(g.lastMessagePreview || 'Üzenet megnyitása...')}
+                    </span>
+                    ${unread > 0 ? `<span class="micro-badge micro-badge-danger" style="flex-shrink:0;">${unread} új</span>` : seenBadge}
                   </div>
                 </div>
-                <button class="btn btn-sm ${unread > 0 ? 'btn-danger' : 'btn-primary'}" type="button" data-inbox-open="${g.id}">
-                  ${unread > 0 ? 'Válasz' : 'Megnyitás'}
-                </button>
               </div>`;
           })
           .join('');
@@ -1510,30 +1537,37 @@
 
                   const tokenCount = Array.from(new Set([g.fcmToken].concat(Array.isArray(g.fcmTokens) ? g.fcmTokens : []).filter(Boolean))).length;
                   const pushBadge = tokenCount > 0
-                    ? `<span class="badge badge-success" title="Háttér Push értesítés aktív">🔔 Push (${tokenCount})</span>`
-                    : `<span class="badge" title="Még nincs bekapcsolva a push értesítés ennél a vendégnél">🔕 Nincs push</span>`;
+                    ? `<span class="micro-badge micro-badge-ok" title="Háttér Push értesítés aktív">🔔 Push</span>`
+                    : `<span class="micro-badge" title="Még nincs bekapcsolva a push értesítés ennél a vendégnél">🔕 Nincs push</span>`;
                   const isNativeGuest = g.clientType === 'native-android' || (g.deviceLabel && /natív/i.test(g.deviceLabel));
                   const isRiskyDevice = !isNativeGuest && g.deviceLabel && /samsung|böngésző/i.test(g.deviceLabel);
                   let deviceBadge = '';
                   if (isNativeGuest) {
-                    deviceBadge = `<span class="badge badge-success" title="${esc(g.deviceLabel || 'Natív Android App')}">📲 Natív App</span>`;
+                    deviceBadge = `<span class="micro-badge micro-badge-ok" title="${esc(g.deviceLabel || 'Natív Android App')}">📲 Natív App</span>`;
                   } else if (g.deviceLabel) {
                     const cleanLabel = g.deviceLabel.replace(/\(App\)/i, '(PWA)');
-                    deviceBadge = `<span class="badge ${isRiskyDevice ? 'badge-danger' : 'badge-accent'}" title="Webes PWA / böngésző">${isRiskyDevice ? '⚠️' : '🌐'} ${esc(cleanLabel)}</span>`;
+                    deviceBadge = `<span class="micro-badge ${isRiskyDevice ? 'micro-badge-danger' : 'micro-badge-accent'}" title="Webes PWA / böngésző">${isRiskyDevice ? '⚠️' : '🌐'} ${esc(cleanLabel)}</span>`;
                   }
+                  const avCls = g.gender === 'male' ? 'avatar-male' : 'avatar-female';
 
                   return `
                   <div class="disclosure ${isOpen ? 'open' : ''}" id="guestEdit_${g.id}">
                     <button class="disclosure-trigger" type="button" data-disclosure="guestEdit_${g.id}" data-track-guest-open="${g.id}">
-                      <span class="row-gap">
-                        <span class="badge ${g.gender === 'male' ? 'badge-male' : 'badge-female'}">${g.gender === 'male' ? 'Férfi' : 'Női'}</span>
-                        <span>${esc(g.name)}</span>
-                        <span class="badge">📅 ${futureAppts.length}</span>
-                        ${pushBadge}
-                        ${deviceBadge}
-                        ${g.familyGroupId ? `<span class="badge badge-accent">👨‍👩‍👧 ${esc(g.familyGroupName || 'Család')}</span>` : ''}
-                        ${Number(g.unreadForAdmin) > 0 ? `<span class="badge badge-danger">💬 ${g.unreadForAdmin} új</span>` : ''}
-                      </span>
+                      <div class="guest-row-header">
+                        <span class="avatar-dot ${avCls}">${esc(guestInitials(g.name))}</span>
+                        <div class="guest-row-info">
+                          <div class="guest-row-top">
+                            <span class="guest-row-name">${esc(g.name)}</span>
+                            <span class="micro-badge">📅 ${futureAppts.length}</span>
+                            ${Number(g.unreadForAdmin) > 0 ? `<span class="micro-badge micro-badge-danger">💬 ${g.unreadForAdmin} új</span>` : ''}
+                          </div>
+                          <div class="guest-row-meta">
+                            ${deviceBadge}
+                            ${pushBadge}
+                            ${g.familyGroupId ? `<span class="micro-badge micro-badge-accent">👨‍👩‍👧 ${esc(g.familyGroupName || 'Család')}</span>` : ''}
+                          </div>
+                        </div>
+                      </div>
                       <span class="disclosure-chevron">▾</span>
                     </button>
                     <div class="disclosure-body">
@@ -1733,20 +1767,25 @@
     }
   }
 
+  let lastChatRenderSig = '';
+  let isAdminChatComposing = false;
+  let deferredChatThreadRender = false;
+
   function openAdminChat(guestId) {
     const g = state.guests.find((x) => x.id === guestId);
     if (!g) return;
     state.activeChatGuestId = guestId;
+    lastChatRenderSig = '';
     const hasPush = !!(g.fcmToken || (Array.isArray(g.fcmTokens) && g.fcmTokens.length));
-    $('#adminChatTitle').textContent = `💬 ${g.name} ${hasPush ? '🔔' : '🔕'}`;
+    $('#adminChatTitle').textContent = `${g.name} ${hasPush ? '🔔' : '🔕'}`;
     $('#adminChatModal').classList.remove('hidden');
-    renderAdminChatThread();
+    renderAdminChatThread(true);
     if (Number(g.unreadForAdmin) > 0) {
       window.SalonService.markChatRead(guestId, 'admin');
     }
   }
 
-  function renderAdminChatThread() {
+  function renderAdminChatThread(force) {
     if (!state.activeChatGuestId) return;
     const g = state.guests.find((x) => x.id === state.activeChatGuestId);
     const thread = $('#adminChatThread');
@@ -1754,9 +1793,22 @@
     if (!g) {
       $('#adminChatModal').classList.add('hidden');
       state.activeChatGuestId = null;
+      lastChatRenderSig = '';
       return;
     }
     const msgs = Array.isArray(g.chatMessages) ? g.chatMessages : [];
+    const lastM = msgs.length ? msgs[msgs.length - 1] : null;
+    const sig = `${g.id}|${msgs.length}|${lastM ? lastM.id : ''}|${g.guestReadAt || ''}|${Number(g.unreadForGuest) || 0}`;
+    if (!force && sig === lastChatRenderSig) {
+      // Nem változott a beszélgetés tartalma (pl. csak markChatRead futott le!) -> NE bántsuk a DOM-ot, így a Samsung billentyűzet ékezetei SOHA nem akadnak el!
+      return;
+    }
+    if (!force && isAdminChatComposing) {
+      deferredChatThreadRender = true;
+      return;
+    }
+    deferredChatThreadRender = false;
+    lastChatRenderSig = sig;
     if (!msgs.length) {
       thread.innerHTML = '<div class="chat-empty">Még nincs üzenetváltás ezzel a vendéggel.</div>';
     } else {
@@ -2383,30 +2435,39 @@
     });
 
     // Admin Chat modál események
-    $('#closeAdminChatModal').addEventListener('click', () => {
+    const closeAdminChat = () => {
       $('#adminChatModal').classList.add('hidden');
       state.activeChatGuestId = null;
-    });
+      lastChatRenderSig = '';
+      isAdminChatComposing = false;
+      deferredChatThreadRender = false;
+    };
+    $('#closeAdminChatModal').addEventListener('click', closeAdminChat);
     $('#adminChatModal').addEventListener('click', (e) => {
-      if (e.target.id === 'adminChatModal') {
-        $('#adminChatModal').classList.add('hidden');
-        state.activeChatGuestId = null;
-      }
+      if (e.target.id === 'adminChatModal') closeAdminChat();
     });
     const resizeAdminChatInp = () => {
+      if (isAdminChatComposing) return;
       const el = $('#adminChatInput');
       if (!el) return;
-      el.style.height = 'auto';
-      el.style.height = `${Math.min(120, Math.max(46, el.scrollHeight))}px`;
+      const curH = el.offsetHeight;
+      if (!el.value) {
+        if (curH !== 46) el.style.height = '46px';
+        return;
+      }
+      // Csak akkor nyúlunk a magassághoz, ha tényleg több sorra nőtt (elkerüli a Samsung WebView IME reflow hibát!)
+      if (el.scrollHeight > curH + 2) {
+        el.style.height = `${Math.min(120, el.scrollHeight)}px`;
+      }
     };
     const sendAdminMsg = async () => {
       const inp = $('#adminChatInput');
-      const text = (inp.value || '').trim();
+      const text = (inp.value || '').trim().slice(0, 500);
       if (!text || !state.activeChatGuestId) return;
       const targetG = state.guests.find((x) => x.id === state.activeChatGuestId);
       const hasPush = !!(targetG && (targetG.fcmToken || (Array.isArray(targetG.fcmTokens) && targetG.fcmTokens.length)));
       inp.value = '';
-      resizeAdminChatInp();
+      inp.style.height = '46px';
       const sentObj = await window.SalonService.sendChatMessage(state.activeChatGuestId, 'admin', text);
       if (!hasPush) {
         showToast('Válasz elküldve! (Nincs Push a vendégnél – belépéskor látja.)');
@@ -2426,9 +2487,19 @@
       }
     };
     $('#adminChatSendBtn').addEventListener('click', sendAdminMsg);
-    $('#adminChatInput').addEventListener('input', resizeAdminChatInp);
-    $('#adminChatInput').addEventListener('keydown', (e) => {
-      if (e.isComposing || e.keyCode === 229) return;
+    const adminChatInpEl = $('#adminChatInput');
+    adminChatInpEl.addEventListener('compositionstart', () => { isAdminChatComposing = true; });
+    adminChatInpEl.addEventListener('compositionend', () => {
+      isAdminChatComposing = false;
+      resizeAdminChatInp();
+      if (deferredChatThreadRender) {
+        deferredChatThreadRender = false;
+        renderAdminChatThread(true);
+      }
+    });
+    adminChatInpEl.addEventListener('input', resizeAdminChatInp);
+    adminChatInpEl.addEventListener('keydown', (e) => {
+      if (isAdminChatComposing || e.isComposing || e.keyCode === 229) return;
       if (e.key === 'Enter' && !e.shiftKey) {
         e.preventDefault();
         sendAdminMsg();
