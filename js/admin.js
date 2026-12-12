@@ -2460,33 +2460,50 @@
         el.style.height = `${Math.min(120, el.scrollHeight)}px`;
       }
     };
+    let adminSendBusy = false;
     const sendAdminMsg = async () => {
+      if (adminSendBusy) return;
       const inp = $('#adminChatInput');
+      const sendBtn = $('#adminChatSendBtn');
       const text = (inp.value || '').trim().slice(0, 500);
       if (!text || !state.activeChatGuestId) return;
       const targetG = state.guests.find((x) => x.id === state.activeChatGuestId);
       const hasPush = !!(targetG && (targetG.fcmToken || (Array.isArray(targetG.fcmTokens) && targetG.fcmTokens.length)));
+
+      adminSendBusy = true;
       inp.value = '';
       inp.style.height = '46px';
-      const sentObj = await window.SalonService.sendChatMessage(state.activeChatGuestId, 'admin', text);
-      // Ha azt írtad a vendégnek, hogy „Beírtalak!” / „naptárba”, rögtön szinkronizáljuk a Google Naptárat is!
-      if (/beírtalak|beirtalak|naptárba|naptarba/i.test(text) && window.SalonService.triggerCalendarSync) {
-        window.SalonService.triggerCalendarSync().catch(() => {});
+      if (sendBtn) {
+        sendBtn.disabled = true;
+        sendBtn.textContent = '⏳ Küldés...';
       }
-      if (!hasPush) {
-        showToast('Válasz elküldve! (Nincs Push a vendégnél – belépéskor látja.)');
-      } else {
-        showToast('Válasz elküldve, Push küldése...');
-        if (sentObj && sentObj._pushPromise) {
-          sentObj._pushPromise.then((pr) => {
-            if (pr && pr.ok && pr.sent) {
-              showToast('🔔 Push sikeresen kiküldve a vendég telefonjára!');
-            } else if (pr && pr.ok && pr.sent === false) {
-              showToast('⚠️ A vendég push tokenje lejárt – belépéskor frissül.');
-            } else {
-              showToast('⚠️ Push továbbítási hiba (ellenőrizd a netet).');
-            }
-          });
+
+      try {
+        const sentObj = await window.SalonService.sendChatMessage(state.activeChatGuestId, 'admin', text);
+        // Ha azt írtad a vendégnek, hogy „Beírtalak!” / „naptárba”, rögtön szinkronizáljuk a Google Naptárat is!
+        if (/beírtalak|beirtalak|naptárba|naptarba/i.test(text) && window.SalonService.triggerCalendarSync) {
+          window.SalonService.triggerCalendarSync().catch(() => {});
+        }
+        if (!hasPush) {
+          showToast('Válasz elküldve! (Nincs Push a vendégnél – belépéskor látja.)');
+        } else if (sentObj && sentObj._pushPromise) {
+          const timeoutRace = new Promise((res) => setTimeout(() => res({ timeout: true }), 7000));
+          const pr = await Promise.race([sentObj._pushPromise, timeoutRace]);
+          if (pr && pr.ok && pr.sent) {
+            showToast('🔔 Push sikeresen kiküldve a vendég telefonjára!');
+          } else if (pr && pr.ok && pr.sent === false) {
+            showToast('⚠️ A vendég push tokenje lejárt – belépéskor frissül.');
+          } else if (pr && pr.timeout) {
+            showToast('Válasz elküldve – Push kézbesítés folyamatban...');
+          } else {
+            showToast('⚠️ Push továbbítási hiba (ellenőrizd a netet).');
+          }
+        }
+      } finally {
+        adminSendBusy = false;
+        if (sendBtn) {
+          sendBtn.disabled = false;
+          sendBtn.textContent = 'Küldés';
         }
       }
     };

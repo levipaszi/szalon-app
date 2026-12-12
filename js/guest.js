@@ -1981,14 +1981,34 @@
         el.style.height = `${Math.min(120, el.scrollHeight)}px`;
       }
     };
+    let guestSendBusy = false;
     const sendGuestMsg = async () => {
+      if (guestSendBusy) return;
       const inp = $('#guestChatInput');
+      const sendBtnEl = $('#guestChatSendBtn');
       const text = (inp.value || '').trim().slice(0, 500);
       if (!text || !state.guest) return;
+      guestSendBusy = true;
       inp.value = '';
       inp.style.height = '46px';
-      await window.SalonService.sendChatMessage(state.guestId, 'guest', text, state.guest.name);
-      showToast('Üzenet elküldve a fodrászodnak!');
+      if (sendBtnEl) {
+        sendBtnEl.disabled = true;
+        sendBtnEl.textContent = '⏳...';
+      }
+      try {
+        const sentObj = await window.SalonService.sendChatMessage(state.guestId, 'guest', text, state.guest.name);
+        if (sentObj && sentObj._pushPromise) {
+          const timeoutRace = new Promise((res) => setTimeout(() => res({ timeout: true }), 6500));
+          await Promise.race([sentObj._pushPromise, timeoutRace]);
+        }
+        showToast('Üzenet és értesítés elküldve a fodrászodnak! 🔔');
+      } finally {
+        guestSendBusy = false;
+        if (sendBtnEl) {
+          sendBtnEl.disabled = false;
+          sendBtnEl.textContent = 'Küldés';
+        }
+      }
     };
     const sendBtn = $('#guestChatSendBtn');
     if (sendBtn) sendBtn.addEventListener('click', sendGuestMsg);
