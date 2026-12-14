@@ -3050,6 +3050,39 @@
       });
     }
 
+    if (window.SalonService.subscribePushLogs) {
+      window.SalonService.subscribePushLogs((logs) => {
+        const box = $('#adminPushLogsList');
+        if (!box) return;
+        if (!logs || !logs.length) {
+          box.innerHTML = '<p class="small muted">Még nincs rögzített szerver-push (az első új értesítés után azonnal itt jelenik meg).</p>';
+          return;
+        }
+        box.innerHTML = logs.map((l) => {
+          const dt = l.createdAt ? new Date(l.createdAt) : null;
+          const timeStr = dt && !isNaN(dt.getTime())
+            ? dt.toLocaleString('hu-HU', { month: '2-digit', day: '2-digit', hour: '2-digit', minute: '2-digit' })
+            : '';
+          const target = l.targetRole === 'admin' ? 'Admin' : (l.guestName || l.guestId || 'Vendég');
+          const ok = l.status === 'delivered_fcm' && Number(l.sentCount) > 0;
+          const badge = ok
+            ? `<span class="badge badge-success">✓ ${l.sentCount}/${l.totalTokens} eszköz</span>`
+            : l.status === 'no_tokens'
+              ? '<span class="badge badge-warning">Nincs Push engedélyezve</span>'
+              : '<span class="badge badge-danger">Sikertelen</span>';
+          return `
+            <div style="padding:8px 10px;border:1px solid var(--border);border-radius:10px;background:var(--surface-2);">
+              <div class="row-between" style="gap:6px;flex-wrap:wrap;">
+                <strong style="font-size:0.84rem;">${esc(target)} · ${esc(l.title || '')}</strong>
+                ${badge}
+              </div>
+              <div class="small muted" style="margin-top:2px;">${esc((l.body || '').slice(0, 90))}</div>
+              <div class="small muted" style="font-size:0.72rem;margin-top:2px;">${esc(timeStr)}</div>
+            </div>`;
+        }).join('');
+      }, 25);
+    }
+
     // Villámgyors automatikus Google Naptár háttér-szinkron (180 napos turbó ablak):
     // Amint visszaváltasz a Google Naptárból a Forfex Adminba (5 mp-es védelemmel), 2-3 mp alatt átírja az új időpontot a vendéghez is!
     const triggerAdminAutoCalendarSync = () => {

@@ -27,8 +27,9 @@ window.APP_CONFIG = {
   // (Firebase Console -> Project Settings -> Cloud Messaging -> Web Push certificates -> Key pair)
   VAPID_KEY: 'BL0mlEYnHWaMz1XT0CrHRqNcI5-O-OuQiPKg8QwyaiDCd6JrwGMFTnFvV5QCmyQB4IcgM0acO4IZd-8KIx_nlz4',
 
-  // 4. Google Apps Script Web App URL (Deploy -> Web app URL)
-  APPS_SCRIPT_URL: 'https://script.google.com/macros/s/AKfycbyJTaNMzQ5rB5NAZSHIm0QdEb0t8yNlmc8cdcu-Ey3y4gJ9Ihz1olOeuzEKvK-0Kbft/exec',
+  // 4. Szerver API végpont (Firebase Cloud Functions v2 – europe-west1, valósidejű push & naptár webhook)
+  APPS_SCRIPT_URL: 'https://api-cu5t26xzbq-ew.a.run.app',
+  SERVER_DRIVEN_PUSH: true,
 
   // 5. Közös biztonsági kulcs az Apps Script push hívásokhoz (ugyanezt írd a Code.gs-be is!)
   BRIDGE_SECRET: 'At3l1er_Sz4l0n_Br1dg3_9f4e2a7c8b1d',

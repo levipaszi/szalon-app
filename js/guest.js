@@ -1845,6 +1845,7 @@
           ? `☕ Ital igény: ${gName}`
           : `💬 Hangulat beállítva: ${gName}`;
       const body = `${info.whenLabel ? info.whenLabel + ' · ' : ''}${parts.join(' · ')}`;
+      if (window.APP_CONFIG && window.APP_CONFIG.SERVER_DRIVEN_PUSH) return;
       window.SalonService.sendPushNotification({
         targetRole: 'admin',
         title,
@@ -1897,12 +1898,14 @@
         lateNotice: true,
         lateSentAt: new Date().toISOString()
       });
-      await window.SalonService.sendPushNotification({
-        targetRole: 'admin',
-        title: '⏱️ 10 perces késés jelzés!',
-        body: `${state.guest.name} jelezte, hogy kb. 10 percet késni fog a mai időpontjáról.`,
-        url: './admin.html'
-      });
+      if (!(window.APP_CONFIG && window.APP_CONFIG.SERVER_DRIVEN_PUSH)) {
+        await window.SalonService.sendPushNotification({
+          targetRole: 'admin',
+          title: '⏱️ 10 perces késés jelzés!',
+          body: `${state.guest.name} jelezte, hogy kb. 10 percet késni fog a mai időpontjáról.`,
+          url: './admin.html'
+        });
+      }
       showToast('Késés elküldve a fodrászodnak!');
     });
 
@@ -1937,13 +1940,15 @@
       const patch = { photoNote: note };
       if (state.pendingPhotoDataUrl) patch.photoDataUrl = state.pendingPhotoDataUrl;
       await window.SalonService.updateAppointmentMeta(nextAppt.id, patch);
-      const gName = (state.guest && state.guest.name) || 'Vendég';
-      window.SalonService.sendPushNotification({
-        targetRole: 'admin',
-        title: `📸 Inspiráció mentve: ${gName}`,
-        body: note ? `Megjegyzés: ${note.slice(0, 120)}` : `${gName} inspirációs fotót csatolt a következő időpontjához.`,
-        url: './admin.html#calendar'
-      }).catch(() => {});
+      if (!(window.APP_CONFIG && window.APP_CONFIG.SERVER_DRIVEN_PUSH)) {
+        const gName = (state.guest && state.guest.name) || 'Vendég';
+        window.SalonService.sendPushNotification({
+          targetRole: 'admin',
+          title: `📸 Inspiráció mentve: ${gName}`,
+          body: note ? `Megjegyzés: ${note.slice(0, 120)}` : `${gName} inspirációs fotót csatolt a következő időpontjához.`,
+          url: './admin.html#calendar'
+        }).catch(() => {});
+      }
       showToast('Inspirációs fotó és megjegyzés elmentve!');
       $('#photoDisclosure').classList.remove('open');
     });
@@ -2044,7 +2049,7 @@
       const enabled = e.target.checked;
       const patch = enabled ? { flashSubscribed: true } : { flashSubscribed: false, urgentEarlier: false };
       await window.SalonService.updateGuest(state.guestId, patch);
-      if (enabled && state.guest) {
+      if (enabled && state.guest && !(window.APP_CONFIG && window.APP_CONFIG.SERVER_DRIVEN_PUSH)) {
         window.SalonService.sendPushNotification({
           targetRole: 'admin',
           title: `⚡ Villám-időpontra feliratkozott: ${state.guest.name}`,

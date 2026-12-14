@@ -1269,13 +1269,15 @@
       await db.collection('sosRequests').doc(id).set(doc);
     }
 
-    // Push értesítés az Adminnak (await-elve, hogy azonnal bezárt appnál se vesszen el!)
-    await sendPushNotification({
-      targetRole: 'admin',
-      title: '🚨 Új SOS (4x ár) kérés érkezett!',
-      body: `${doc.guestName}: ${doc.serviceName} (${doc.sosPrice.toLocaleString('hu-HU')} Ft) – ${doc.intervalSummary}`,
-      url: './admin.html#flashsos'
-    }).catch(() => {});
+    // Push értesítés az Adminnak (ha a Cloud Functions szerver-trigger aktív, az 0,3 mp alatt küldi magától!)
+    if (!(global.APP_CONFIG && global.APP_CONFIG.SERVER_DRIVEN_PUSH)) {
+      await sendPushNotification({
+        targetRole: 'admin',
+        title: '🚨 Új SOS (4x ár) kérés érkezett!',
+        body: `${doc.guestName}: ${doc.serviceName} (${doc.sosPrice.toLocaleString('hu-HU')} Ft) – ${doc.intervalSummary}`,
+        url: './admin.html#flashsos'
+      }).catch(() => {});
+    }
     return doc;
   }
 
@@ -1476,12 +1478,14 @@
       }, { merge: true });
     }
 
-    await sendPushNotification({
-      targetRole: 'admin',
-      title: '⚡ Villám-időpont jelentkező!',
-      body: `${guest.name} jelentkezett a villám-időpontra.`,
-      url: './admin.html#flashsos'
-    }).catch(() => {});
+    if (!(global.APP_CONFIG && global.APP_CONFIG.SERVER_DRIVEN_PUSH)) {
+      await sendPushNotification({
+        targetRole: 'admin',
+        title: '⚡ Villám-időpont jelentkező!',
+        body: `${guest.name} jelentkezett a villám-időpontra.`,
+        url: './admin.html#flashsos'
+      }).catch(() => {});
+    }
   }
 
   async function approveFlashApplicant(slotId, winnerGuestId, allApplicantIds) {
@@ -1750,6 +1754,20 @@
     }, { merge: true });
   }
 
+  function subscribePushLogs(cb, maxCount) {
+    if (demoMode) {
+      cb([]);
+      return () => {};
+    }
+    return db.collection('pushLogs')
+      .orderBy('createdAt', 'desc')
+      .limit(Number(maxCount) || 25)
+      .onSnapshot(
+        (qs) => cb(qs.docs.map((d) => Object.assign({ id: d.id }, d.data()))),
+        () => cb([])
+      );
+  }
+
   global.SalonService = {
     init,
     isDemoMode: () => demoMode,
@@ -1792,6 +1810,7 @@
     subscribeAnnouncement,
     publishAnnouncement,
     clearAnnouncement,
+    subscribePushLogs,
     sendChatMessage,
     markChatRead,
     clearGuestChat,
