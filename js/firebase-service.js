@@ -537,7 +537,10 @@
     return { ok: false };
   }
 
-  async function triggerCalendarSync() {
+  async function triggerCalendarSync(opts) {
+    if (opts && opts.fast) {
+      return callAppsScript({ action: 'fastSync', fastWindowDays: Number(opts.fastWindowDays) || 180 });
+    }
     return callAppsScript({ action: 'sync' });
   }
 

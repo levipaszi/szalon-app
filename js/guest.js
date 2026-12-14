@@ -2625,10 +2625,10 @@
       if (!window.SalonService.isAppsScriptConfigured()) return;
       const lastSyncKey = 'forfex_last_cal_sync_v1';
       const lastSync = Number(localStorage.getItem(lastSyncKey) || 0);
-      // 15 mp-es védelemmel frissítünk: a diff-only szerver 0 írással, ~1 mp alatt lefut, így az újonnan beírt időpont azonnal megjelenik!
-      if (Date.now() - lastSync > 15 * 1000) {
+      // 5 mp-es védelemmel villámgyors 180 napos szinkront futtatunk, így az újonnan beírt időpont azonnal megjelenik!
+      if (Date.now() - lastSync > 5 * 1000) {
         localStorage.setItem(lastSyncKey, String(Date.now()));
-        window.SalonService.triggerCalendarSync();
+        window.SalonService.triggerCalendarSync({ fast: true });
       }
     };
 

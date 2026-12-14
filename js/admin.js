@@ -2480,9 +2480,9 @@
 
       try {
         const sentObj = await window.SalonService.sendChatMessage(state.activeChatGuestId, 'admin', text);
-        // Ha azt írtad a vendégnek, hogy „Beírtalak!” / „naptárba”, rögtön szinkronizáljuk a Google Naptárat is!
-        if (/beírtalak|beirtalak|naptárba|naptarba/i.test(text) && window.SalonService.triggerCalendarSync) {
-          window.SalonService.triggerCalendarSync().catch(() => {});
+        // Ha időpontot / napot / „Beírtalak” / „Beszúrlak” üzenetet küldtél, villámgyors 180 napos szinkront indítunk!
+        if (/beírtalak|beirtalak|beírlak|beirlak|beszúrlak|beszurlak|beírtam|beirtam|naptárba|naptarba|várlak|varlak|időpont|idopont|hétfő|kedd|szerda|csütörtök|péntek|szombat|holnap|\b\d{1,2}[:.]\d{2}\b/i.test(text) && window.SalonService.triggerCalendarSync) {
+          window.SalonService.triggerCalendarSync({ fast: true }).catch(() => {});
         }
         if (!hasPush) {
           showToast('Válasz elküldve! (Nincs Push a vendégnél – belépéskor látja.)');
@@ -3050,15 +3050,15 @@
       });
     }
 
-    // Gyors automatikus Google Naptár háttér-szinkron:
-    // Amint visszaváltasz a Google Naptárból a Forfex Adminba (15 mp-es védelemmel), ~1-2 mp alatt átírja az új időpontot a vendéghez is!
+    // Villámgyors automatikus Google Naptár háttér-szinkron (180 napos turbó ablak):
+    // Amint visszaváltasz a Google Naptárból a Forfex Adminba (5 mp-es védelemmel), 2-3 mp alatt átírja az új időpontot a vendéghez is!
     const triggerAdminAutoCalendarSync = () => {
       if (!window.SalonService.isAppsScriptConfigured || !window.SalonService.isAppsScriptConfigured()) return;
       const key = 'forfex_admin_auto_sync_ts';
       const lastTs = Number(localStorage.getItem(key) || 0);
-      if (Date.now() - lastTs > 15 * 1000) {
+      if (Date.now() - lastTs > 5 * 1000) {
         localStorage.setItem(key, String(Date.now()));
-        window.SalonService.triggerCalendarSync().catch(() => {});
+        window.SalonService.triggerCalendarSync({ fast: true }).catch(() => {});
       }
     };
     triggerAdminAutoCalendarSync();
