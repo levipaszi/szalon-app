@@ -31,6 +31,12 @@ window.APP_CONFIG = {
   APPS_SCRIPT_URL: 'https://api-cu5t26xzbq-ew.a.run.app',
   SERVER_DRIVEN_PUSH: true,
 
+  // Legfrissebb natív Android APK verzió (csak régi APK-soknak jelenít meg 1 gombos frissítést!)
+  LATEST_APK_VERSION_CODE: 6,
+  LATEST_APK_VERSION_NAME: '1.4.0',
+  GUEST_APK_URL: 'https://github.com/levipaszi/szalon-app/releases/latest/download/ForfexVIP.apk',
+  ADMIN_APK_URL: 'https://github.com/levipaszi/szalon-app/releases/latest/download/ForfexAdmin.apk',
+
   // 5. Közös biztonsági kulcs az Apps Script push hívásokhoz (ugyanezt írd a Code.gs-be is!)
   BRIDGE_SECRET: 'At3l1er_Sz4l0n_Br1dg3_9f4e2a7c8b1d',
 

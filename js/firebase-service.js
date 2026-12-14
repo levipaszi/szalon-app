@@ -1768,6 +1768,17 @@
       );
   }
 
+  function subscribeCalendarTypos(cb) {
+    if (demoMode) {
+      cb({ items: [] });
+      return () => {};
+    }
+    return db.collection('settings').doc('calendarTypos').onSnapshot(
+      (snap) => cb(snap.exists ? snap.data() : { items: [] }),
+      () => cb({ items: [] })
+    );
+  }
+
   global.SalonService = {
     init,
     isDemoMode: () => demoMode,
@@ -1811,6 +1822,7 @@
     publishAnnouncement,
     clearAnnouncement,
     subscribePushLogs,
+    subscribeCalendarTypos,
     sendChatMessage,
     markChatRead,
     clearGuestChat,

@@ -2407,20 +2407,24 @@
       }
     }
 
-    // 3. Automata 24 órás / 1 órás emlékeztető vagy időpont-változás push-ra koppintva!
+    // 3. Automata 24 órás / 1 órás emlékeztető, új időpont vagy időpont-változás push-ra koppintva!
     const hash = String(window.location.hash || '').toLowerCase();
-    if ((hash === '#reminder24' || hash === '#reminder1' || hash === '#changed') && nextAppt) {
+    if ((hash === '#reminder24' || hash === '#reminder1' || hash === '#changed' || hash === '#newappt') && nextAppt) {
       const dateLabel = `${formatHuDateFull(nextAppt.startIso)} (${formatHuTimeRange(nextAppt.startIso, nextAppt.endIso)})`;
       const hashTitle = hash === '#reminder1'
         ? '⏰ 1 óra múlva találkozunk!'
         : hash === '#changed'
           ? '📅 Változott az időpontod!'
-          : '✨ Holnap találkozunk!';
+          : hash === '#newappt'
+            ? '📅 Új időpontod rögzítve!'
+            : '✨ Holnap találkozunk!';
       const hashBody = hash === '#reminder1'
         ? `Következő időpontod:\n${dateLabel}\n\nMár nagyon várunk a szalonban!`
         : hash === '#changed'
           ? `Frissített következő időpontod:\n${dateLabel}`
-          : `Holnap ekkor várlak:\n${dateLabel}\n\nA Főoldalon beállíthatod a hangulatod és a kávédat is!`;
+          : hash === '#newappt'
+            ? `Következő időpontod:\n${dateLabel}\n\nA Főoldalon egy koppintással a telefonod naptárába is mentheted!`
+            : `Holnap ekkor várlak:\n${dateLabel}\n\nA Főoldalon beállíthatod a hangulatod és a kávédat is!`;
       try {
         window.history.replaceState(null, '', window.location.pathname + window.location.search);
       } catch (_) {}
@@ -2636,6 +2640,38 @@
           refreshGuestBatteryUI(!!nativeBridge.isBatteryOptimizationIgnored());
         } catch (_) {}
       }
+
+      // Régi natív Android APK (< v1.4.0) finom 1 koppintásos frissítés jelzése (csak régi APK-soknak!)
+      const latestCode = Number(window.APP_CONFIG && window.APP_CONFIG.LATEST_APK_VERSION_CODE) || 6;
+      const currentCode = nativeBridge && typeof nativeBridge.getAppVersionCode === 'function'
+        ? Number(nativeBridge.getAppVersionCode() || 0)
+        : (nativeBridge && typeof nativeBridge.isBatteryOptimizationIgnored === 'function' ? latestCode : 5);
+      if (currentCode < latestCode) {
+        const dismissKey = `forfex_guest_apk_dismiss_v${latestCode}`;
+        const updBanner = $('#guestApkUpdateBanner');
+        const updBtn = $('#guestApkUpdateBtn');
+        const disBtn = $('#dismissGuestApkUpdateBtn');
+        const modalUpdBtn = $('#modalApkUpdateBtn');
+        const openApkUpdate = () => {
+          const url = (window.APP_CONFIG && window.APP_CONFIG.GUEST_APK_URL) || 'https://github.com/levipaszi/szalon-app/releases/latest/download/ForfexVIP.apk';
+          window.open(url, '_blank');
+        };
+        if (updBtn && !updBtn.dataset.bound) { updBtn.dataset.bound = '1'; updBtn.addEventListener('click', openApkUpdate); }
+        if (modalUpdBtn) {
+          modalUpdBtn.classList.remove('hidden');
+          if (!modalUpdBtn.dataset.bound) { modalUpdBtn.dataset.bound = '1'; modalUpdBtn.addEventListener('click', openApkUpdate); }
+        }
+        if (disBtn && !disBtn.dataset.bound) {
+          disBtn.dataset.bound = '1';
+          disBtn.addEventListener('click', () => {
+            localStorage.setItem(dismissKey, '1');
+            if (updBanner) updBanner.classList.add('hidden');
+          });
+        }
+        if (updBanner && !localStorage.getItem(dismissKey)) {
+          updBanner.classList.remove('hidden');
+        }
+      }
     } else if (typeof Notification !== 'undefined') {
       if (Notification.permission === 'granted') {
         $('#pushBanner').classList.add('hidden');
@@ -2841,7 +2877,7 @@
       if (h === '#appointments' || h === '#chat') {
         switchTab('appointments');
         if (h === '#chat') openGuestChat(true);
-      } else if (h === '#reminder' || h === '#reminder24' || h === '#reminder1' || h === '#changed') {
+      } else if (h === '#reminder' || h === '#reminder24' || h === '#reminder1' || h === '#changed' || h === '#newappt') {
         switchTab('home');
         maybeShowGuestEntryPopup();
       }

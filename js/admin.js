@@ -3104,6 +3104,89 @@
       }, 25);
     }
 
+    if (window.SalonService.subscribeCalendarTypos) {
+      const DISMISSED_TYPOS_KEY = 'forfex_dismissed_cal_typos_v1';
+      const getDismissedTypos = () => {
+        try { return JSON.parse(localStorage.getItem(DISMISSED_TYPOS_KEY) || '{}'); } catch (_) { return {}; }
+      };
+      const dismissTypoKey = (k) => {
+        const map = getDismissedTypos();
+        map[k] = Date.now();
+        localStorage.setItem(DISMISSED_TYPOS_KEY, JSON.stringify(map));
+      };
+      let latestTypoItems = [];
+      const renderCalendarTypos = () => {
+        const wrap = $('#adminCalendarTyposWrap');
+        if (!wrap) return;
+        const dismissed = getDismissedTypos();
+        const visible = (latestTypoItems || []).filter((t) => {
+          if (!t || !t.title) return false;
+          const dKey = `${t.title.toLowerCase()}::${t.suggestedGuestId || ''}`;
+          return !dismissed[dKey] && !dismissed[t.id];
+        });
+        if (!visible.length) {
+          wrap.classList.add('hidden');
+          wrap.innerHTML = '';
+          return;
+        }
+        wrap.classList.remove('hidden');
+        wrap.innerHTML = `
+          <div class="card" style="border-color:rgba(245,158,11,0.45);background:rgba(245,158,11,0.08);">
+            <div class="row-between" style="gap:8px;">
+              <div>
+                <div class="card-eyebrow" style="color:#d97706;">⚠️ Naptár elírás-figyelő</div>
+                <div style="font-weight:700;font-size:0.95rem;">${visible.length} gyanús elírás a következő 30 napban</div>
+              </div>
+            </div>
+            <div class="stack-sm mt-2">
+              ${visible.map((t) => {
+                const when = t.startIso ? `${formatHuDateFull(t.startIso)} ${formatTimeRange(t.startIso, t.startIso).split('–')[0]}` : '';
+                const dKey = `${t.title.toLowerCase()}::${t.suggestedGuestId || ''}`;
+                return `
+                  <div style="padding:10px 12px;border-radius:10px;background:var(--surface);border:1px solid var(--border);">
+                    <div style="font-weight:600;font-size:0.88rem;">„${esc(t.title)}” → <strong>${esc(t.suggestedGuestName || t.suggestedKeyword)}</strong>?</div>
+                    <div class="small muted" style="margin-top:2px;">${esc(when)} · Javítsd a Google Naptárban, vagy add hozzá kulcsszóként!</div>
+                    <div class="row-gap mt-2" style="flex-wrap:wrap;">
+                      <button class="btn btn-sm btn-primary" type="button" data-typo-add-kw="${esc(t.suggestedGuestId || '')}" data-typo-title="${esc(t.title)}" data-typo-dkey="${esc(dKey)}">+ Kulcsszóként hozzáadom</button>
+                      <button class="btn btn-sm btn-ghost" type="button" data-typo-dismiss="${esc(dKey)}">✕ Nem elírás (elrejtés)</button>
+                    </div>
+                  </div>`;
+              }).join('')}
+            </div>
+          </div>`;
+
+        wrap.querySelectorAll('[data-typo-dismiss]').forEach((btn) => {
+          btn.addEventListener('click', () => {
+            dismissTypoKey(btn.dataset.typoDismiss);
+            renderCalendarTypos();
+            showToast('Figyelmeztetés elrejtve.');
+          });
+        });
+        wrap.querySelectorAll('[data-typo-add-kw]').forEach((btn) => {
+          btn.addEventListener('click', async () => {
+            const gid = btn.dataset.typoAddKw;
+            const rawTitle = (btn.dataset.typoTitle || '').trim();
+            const dKey = btn.dataset.typoDkey;
+            const g = state.guests.find((x) => x.id === gid);
+            if (!g || !rawTitle) return;
+            const existingKw = String(g.calendarKeyword || '').trim();
+            const nextKw = existingKw ? `${existingKw}, ${rawTitle}` : rawTitle;
+            await window.SalonService.updateGuest(gid, { calendarKeyword: nextKw });
+            dismissTypoKey(dKey);
+            renderCalendarTypos();
+            showToast(`✅ „${rawTitle}” hozzáadva ${g.name} kulcsszavaihoz – szinkronizálás...`);
+            if (window.SalonService.triggerCalendarSync) {
+              window.SalonService.triggerCalendarSync().catch(() => {});
+            }
+          });
+        });
+      };
+      window.SalonService.subscribeCalendarTypos((doc) => {
+        latestTypoItems = (doc && Array.isArray(doc.items)) ? doc.items : [];
+        if (!state.activeChatGuestId) renderCalendarTypos();
+      });
+    }
+
     // Villámgyors automatikus Google Naptár háttér-szinkron (180 napos turbó ablak):
     // Amint visszaváltasz a Google Naptárból a Forfex Adminba (5 mp-es védelemmel), 2-3 mp alatt átírja az új időpontot a vendéghez is!
     const triggerAdminAutoCalendarSync = () => {
@@ -3193,6 +3276,31 @@
         try {
           refreshAdminBatteryUI(!!nativeBridge.isBatteryOptimizationIgnored());
         } catch (_) {}
+      }
+
+      // Régi Admin APK (< v1.4.0) 1 koppintásos frissítés jelzése
+      const latestAdminCode = Number(window.APP_CONFIG && window.APP_CONFIG.LATEST_APK_VERSION_CODE) || 6;
+      const curAdminCode = nativeBridge && typeof nativeBridge.getAppVersionCode === 'function'
+        ? Number(nativeBridge.getAppVersionCode() || 0)
+        : (nativeBridge && typeof nativeBridge.isBatteryOptimizationIgnored === 'function' ? latestAdminCode : 5);
+      if (curAdminCode < latestAdminCode) {
+        const disKey = `forfex_admin_apk_dismiss_v${latestAdminCode}`;
+        const ab = $('#adminApkUpdateBanner');
+        const abBtn = $('#adminApkUpdateBtn');
+        const abDis = $('#dismissAdminApkUpdateBtn');
+        const openAdminApk = () => {
+          const url = (window.APP_CONFIG && window.APP_CONFIG.ADMIN_APK_URL) || 'https://github.com/levipaszi/szalon-app/releases/latest/download/ForfexAdmin.apk';
+          window.open(url, '_blank');
+        };
+        if (abBtn && !abBtn.dataset.bound) { abBtn.dataset.bound = '1'; abBtn.addEventListener('click', openAdminApk); }
+        if (abDis && !abDis.dataset.bound) {
+          abDis.dataset.bound = '1';
+          abDis.addEventListener('click', () => {
+            localStorage.setItem(disKey, '1');
+            if (ab) ab.classList.add('hidden');
+          });
+        }
+        if (ab && !localStorage.getItem(disKey)) ab.classList.remove('hidden');
       }
     } else if (typeof Notification !== 'undefined') {
       if (Notification.permission === 'granted') {

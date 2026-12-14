@@ -67,6 +67,14 @@
       <button class="btn btn-sm btn-primary" id="adminEnableBatteryBtn" type="button">Engedélyezés</button>
     </div>
 
+    <div id="adminApkUpdateBanner" class="push-cta-banner hidden">
+      <span><strong>🔄 Admin app frissítés elérhető (v1.4.0):</strong> 1 koppintásos akku-védelem a megbízhatóbb értesítésekhez (letörlés nélkül frissül)!</span>
+      <div class="row-gap" style="flex-shrink:0;">
+        <button class="btn btn-sm btn-primary" id="adminApkUpdateBtn" type="button">Frissítés</button>
+        <button class="btn btn-sm btn-ghost" id="dismissAdminApkUpdateBtn" type="button" style="padding:4px 8px;min-height:32px;">✕</button>
+      </div>
+    </div>
+
     <!-- ==================== 1. NAPTÁR & NAPI LISTA ==================== -->
     <section id="admin-tab-calendar" class="tab-section active" aria-label="Naptár">
       <div class="section-heading">
@@ -80,6 +88,7 @@
         <button class="chip" type="button" data-cal-filter="all">Összes jövőbeli</button>
       </div>
 
+      <div id="adminCalendarTyposWrap" class="hidden" style="margin-bottom:14px;"></div>
       <div id="adminCalendarList"></div>
     </section>
 
@@ -565,11 +574,11 @@
   <script src="https://www.gstatic.com/firebasejs/10.14.1/firebase-auth-compat.js"></script>
   <script src="https://www.gstatic.com/firebasejs/10.14.1/firebase-firestore-compat.js"></script>
   <script src="https://www.gstatic.com/firebasejs/10.14.1/firebase-messaging-compat.js"></script>
-  <script src="./js/config.js?v=60"></script>
-  <script src="./js/firebase-service.js?v=60"></script>
-  <script src="./js/pwa-ux.js?v=60"></script>
-  <script src="./js/qrcode-gen.js?v=60"></script>
-  <script src="./js/admin.js?v=60"></script>
+  <script src="./js/config.js?v=61"></script>
+  <script src="./js/firebase-service.js?v=61"></script>
+  <script src="./js/pwa-ux.js?v=61"></script>
+  <script src="./js/qrcode-gen.js?v=61"></script>
+  <script src="./js/admin.js?v=61"></script>
   <script>
     window.addEventListener('load', function () {
       setTimeout(function () {

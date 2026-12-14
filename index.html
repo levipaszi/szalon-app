@@ -72,6 +72,14 @@
       <button class="btn btn-sm btn-primary" id="enableBatteryBtn" type="button">Engedélyezés</button>
     </div>
 
+    <div id="guestApkUpdateBanner" class="push-cta-banner hidden">
+      <span><strong>🔄 App frissítés elérhető (v1.4.0):</strong> Megbízhatóbb értesítések és 1 koppintásos mélyalvás elleni védelem (10 mp, minden adatod megmarad)!</span>
+      <div class="row-gap" style="flex-shrink:0;">
+        <button class="btn btn-sm btn-primary" id="guestApkUpdateBtn" type="button">Frissítés</button>
+        <button class="btn btn-sm btn-ghost" id="dismissGuestApkUpdateBtn" type="button" style="padding:4px 8px;min-height:32px;">✕</button>
+      </div>
+    </div>
+
     <!-- ==================== 1. IDŐPONTOK (FŐOLDAL) FÜL ==================== -->
     <section id="tab-home" class="tab-section active" aria-label="Időpontok">
       <!-- Kiemelt Szalon Közlemény / Körlevél (pl. betegség, szabadság, fontos infó) -->
@@ -533,6 +541,9 @@
         <button class="btn btn-secondary btn-block hidden" id="modalBatteryBtn" type="button">
           🔋 Akkukímélő feloldása (soha ne aludjon el)
         </button>
+        <button class="btn btn-primary btn-block hidden" id="modalApkUpdateBtn" type="button">
+          🔄 Alkalmazás frissítése (v1.4.0 – stabilabb értesítések)
+        </button>
         <button class="btn btn-ghost btn-block" id="guestTestPushBtn" type="button">
           🧪 Teszt értesítés magamnak (5 mp – zárd be az appot!)
         </button>
@@ -554,11 +565,11 @@
   <script src="https://www.gstatic.com/firebasejs/10.14.1/firebase-auth-compat.js"></script>
   <script src="https://www.gstatic.com/firebasejs/10.14.1/firebase-firestore-compat.js"></script>
   <script src="https://www.gstatic.com/firebasejs/10.14.1/firebase-messaging-compat.js"></script>
-  <script src="./js/config.js?v=60"></script>
-  <script src="./js/firebase-service.js?v=60"></script>
-  <script src="./js/pwa-ux.js?v=60"></script>
-  <script src="./js/haircare-data.js?v=60"></script>
-  <script src="./js/guest.js?v=60"></script>
+  <script src="./js/config.js?v=61"></script>
+  <script src="./js/firebase-service.js?v=61"></script>
+  <script src="./js/pwa-ux.js?v=61"></script>
+  <script src="./js/haircare-data.js?v=61"></script>
+  <script src="./js/guest.js?v=61"></script>
   <script>
     // Öngyógyító védelem: ha CSS vagy JS bármilyen okból (pl. beragadt gyorsítótár) nem töltődött be, automatikusan takarít és újratölt!
     window.addEventListener('load', function () {
