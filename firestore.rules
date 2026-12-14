@@ -140,8 +140,18 @@ service cloud.firestore {
     match /settings/admin {
       allow read, write: if isAdmin();
     }
+    match /settings/calendarSync {
+      allow read: if isAdmin();
+      allow write: if false;
+    }
 
-    // 7. Értesítési flagek: kizárólag a Google Apps Script Service Account éri el
+    // 7. Push kézbesítési napló: csak Admin olvashatja, csak a szerver (Cloud Functions) írhatja!
+    match /pushLogs/{logId} {
+      allow read: if isAdmin();
+      allow write: if false;
+    }
+
+    // 8. Értesítési flagek: kizárólag a szerver Service Account éri el
     match /notificationFlags/{flagId} {
       allow read, write: if false;
     }
