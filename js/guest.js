@@ -2641,8 +2641,14 @@
         } catch (_) {}
       }
 
-      // Régi natív Android APK (< v1.4.0) finom 1 koppintásos frissítés jelzése (csak régi APK-soknak!)
+      // Régi natív Android APK (< v1.4.0) frissítés jelzése:
+      // Csak v1.3.0+ esetén mutatjuk a felső sávot (azok már a végleges kulccsal vannak aláírva -> simán ráfrissíthetők!).
+      // A dec. 10. előtti (<= 1.2.x) APK-knál csak a Beállításokban jelenik meg, hogy senki ne ütközzön kulcs-hibába váratlanul.
       const latestCode = Number(window.APP_CONFIG && window.APP_CONFIG.LATEST_APK_VERSION_CODE) || 6;
+      const appVerStr = (nativeBridge && typeof nativeBridge.getAppVersion === 'function')
+        ? String(nativeBridge.getAppVersion() || '')
+        : '';
+      const isSignedReleaseEra = /^1\.([3-9]|\d{2,})\./.test(appVerStr) || /^[2-9]\./.test(appVerStr);
       const currentCode = nativeBridge && typeof nativeBridge.getAppVersionCode === 'function'
         ? Number(nativeBridge.getAppVersionCode() || 0)
         : (nativeBridge && typeof nativeBridge.isBatteryOptimizationIgnored === 'function' ? latestCode : 5);
@@ -2659,6 +2665,9 @@
         if (updBtn && !updBtn.dataset.bound) { updBtn.dataset.bound = '1'; updBtn.addEventListener('click', openApkUpdate); }
         if (modalUpdBtn) {
           modalUpdBtn.classList.remove('hidden');
+          if (!isSignedReleaseEra) {
+            modalUpdBtn.textContent = '🔄 Új verzió (v1.4.0 – régi app letörlése után telepíthető)';
+          }
           if (!modalUpdBtn.dataset.bound) { modalUpdBtn.dataset.bound = '1'; modalUpdBtn.addEventListener('click', openApkUpdate); }
         }
         if (disBtn && !disBtn.dataset.bound) {
@@ -2668,7 +2677,7 @@
             if (updBanner) updBanner.classList.add('hidden');
           });
         }
-        if (updBanner && !localStorage.getItem(dismissKey)) {
+        if (updBanner && isSignedReleaseEra && !localStorage.getItem(dismissKey)) {
           updBanner.classList.remove('hidden');
         }
       }
