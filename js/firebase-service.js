@@ -552,7 +552,7 @@
     }
   }
 
-  async function sendPushNotification({ targetRole, guestId, title, body, url, delaySeconds }) {
+  async function sendPushNotification({ targetRole, guestId, title, body, url, delaySeconds, dedupeKey }) {
     const resolvedUrl = url && url.startsWith('https://')
       ? url
       : absoluteAppUrl(url || (targetRole === 'admin' ? './admin.html' : './index.html'));
@@ -563,7 +563,8 @@
       title,
       body,
       url: resolvedUrl,
-      delaySeconds: Number(delaySeconds) || 0
+      delaySeconds: Number(delaySeconds) || 0,
+      dedupeKey: dedupeKey || ''
     });
   }
 
@@ -1673,12 +1674,14 @@
 
     // Push értesítés a háttérben (nem blokkolja a chat felületet, de visszaadja a pushPromise-t ellenőrzéshez!)
     let pushPromise = Promise.resolve({ ok: true, skipped: true });
+    const dedupeKey = `${guestId}_${msg.createdAt}`;
     if (senderRole === 'guest') {
       pushPromise = sendPushNotification({
         targetRole: 'admin',
         title: `💬 Új üzenet: ${guestName || 'Vendég'}`,
         body: trimmed.slice(0, 120),
-        url: './admin.html'
+        url: './admin.html',
+        dedupeKey
       }).catch((e) => ({ ok: false, error: String(e) }));
     } else {
       pushPromise = sendPushNotification({
@@ -1686,7 +1689,8 @@
         guestId,
         title: `💬 Válasz érkezett (${global.APP_CONFIG.SALON_NAME})`,
         body: trimmed.slice(0, 120),
-        url: './index.html#chat'
+        url: './index.html#chat',
+        dedupeKey
       }).catch((e) => ({ ok: false, error: String(e) }));
     }
     return Object.assign({}, msg, { _pushPromise: pushPromise });
