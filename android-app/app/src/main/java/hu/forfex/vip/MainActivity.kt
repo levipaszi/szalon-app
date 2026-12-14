@@ -12,6 +12,7 @@ import android.net.Uri
 import android.os.Build
 import android.os.Bundle
 import android.os.Environment
+import android.os.PowerManager
 import android.provider.CalendarContract
 import android.provider.MediaStore
 import android.provider.Settings
@@ -78,6 +79,12 @@ class MainActivity : AppCompatActivity() {
         if (cb == null) return@registerForActivityResult
         val uris = WebChromeClient.FileChooserParams.parseResult(result.resultCode, result.data)
         cb.onReceiveValue(uris)
+    }
+
+    private val batteryOptLauncher = registerForActivityResult(
+        ActivityResultContracts.StartActivityForResult()
+    ) {
+        deliverBatteryStatusToJs(isIgnoringBatteryOptimizations())
     }
 
     private val tokenReceiver = object : BroadcastReceiver() {
@@ -232,6 +239,11 @@ class MainActivity : AppCompatActivity() {
         }
     }
 
+    override fun onResume() {
+        super.onResume()
+        deliverBatteryStatusToJs(isIgnoringBatteryOptimizations())
+    }
+
     override fun onStop() {
         super.onStop()
         try { unregisterReceiver(tokenReceiver) } catch (_: Exception) {}
@@ -338,6 +350,54 @@ class MainActivity : AppCompatActivity() {
         }
     }
 
+    private fun isIgnoringBatteryOptimizations(): Boolean {
+        return try {
+            val pm = getSystemService(Context.POWER_SERVICE) as? PowerManager
+            pm?.isIgnoringBatteryOptimizations(packageName) ?: true
+        } catch (_: Exception) {
+            true
+        }
+    }
+
+    @SuppressLint("BatteryLife")
+    private fun requestIgnoreBatteryOptimizations() {
+        runOnUiThread {
+            if (isIgnoringBatteryOptimizations()) {
+                deliverBatteryStatusToJs(true)
+                return@runOnUiThread
+            }
+            try {
+                val intent = Intent(Settings.ACTION_REQUEST_IGNORE_BATTERY_OPTIMIZATIONS).apply {
+                    data = Uri.parse("package:$packageName")
+                }
+                batteryOptLauncher.launch(intent)
+            } catch (_: Exception) {
+                try {
+                    val fallback = Intent(Settings.ACTION_IGNORE_BATTERY_OPTIMIZATION_SETTINGS)
+                    batteryOptLauncher.launch(fallback)
+                } catch (_: Exception) {
+                    try {
+                        val appDetails = Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS).apply {
+                            data = Uri.parse("package:$packageName")
+                        }
+                        batteryOptLauncher.launch(appDetails)
+                    } catch (_: Exception) {}
+                }
+            }
+        }
+    }
+
+    private fun deliverBatteryStatusToJs(ignored: Boolean) {
+        runOnUiThread {
+            if (::webView.isInitialized) {
+                webView.evaluateJavascript(
+                    "if (typeof window.__forfexBatteryStatusChanged === 'function') { window.__forfexBatteryStatusChanged($ignored); }",
+                    null
+                )
+            }
+        }
+    }
+
     private fun deliverBiometricResultToJs(ok: Boolean, message: String) {
         val escaped = message
             .replace("\\", "\\\\")
@@ -363,6 +423,17 @@ class MainActivity : AppCompatActivity() {
 
         @JavascriptInterface
         fun getAppVersion(): String = BuildConfig.VERSION_NAME
+
+        @JavascriptInterface
+        fun getAppVersionCode(): Int = BuildConfig.VERSION_CODE
+
+        @JavascriptInterface
+        fun isBatteryOptimizationIgnored(): Boolean = isIgnoringBatteryOptimizations()
+
+        @JavascriptInterface
+        fun requestIgnoreBatteryOptimization() {
+            requestIgnoreBatteryOptimizations()
+        }
 
         @JavascriptInterface
         fun getAppRole(): String = BuildConfig.APP_ROLE

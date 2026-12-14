@@ -3099,6 +3099,47 @@
         });
       };
       syncNativeAdminPush();
+
+      // Natív Admin APK v1.4.0+ – 1 koppintásos akkumulátor-korlátozás feloldás
+      const nativeBridge = window.ForfexNative;
+      if (nativeBridge && typeof nativeBridge.isBatteryOptimizationIgnored === 'function') {
+        const refreshAdminBatteryUI = (ignored) => {
+          const banner = $('#adminBatteryBanner');
+          const statusEl = $('#adminBatteryStatusText');
+          const btn = $('#adminBatteryBtn');
+          if (ignored) {
+            if (banner) banner.classList.add('hidden');
+            if (btn) btn.classList.add('hidden');
+            if (statusEl) {
+              statusEl.textContent = '🔋 Háttér-védelem: Nem korlátozott (soha nem alszik el) ✅';
+              statusEl.classList.remove('hidden');
+            }
+          } else {
+            if (banner) banner.classList.remove('hidden');
+            if (btn) btn.classList.remove('hidden');
+            if (statusEl) {
+              statusEl.textContent = '🔋 Háttér-védelem: Korlátozott – koppints az 1 gombos feloldáshoz!';
+              statusEl.classList.remove('hidden');
+            }
+          }
+        };
+        const askAdminBattery = () => {
+          try {
+            nativeBridge.requestIgnoreBatteryOptimization();
+          } catch (_) {}
+        };
+        const b1 = $('#adminEnableBatteryBtn');
+        const b2 = $('#adminBatteryBtn');
+        if (b1 && !b1.dataset.bound) { b1.dataset.bound = '1'; b1.addEventListener('click', askAdminBattery); }
+        if (b2 && !b2.dataset.bound) { b2.dataset.bound = '1'; b2.addEventListener('click', askAdminBattery); }
+        window.__forfexBatteryStatusChanged = (ok) => {
+          refreshAdminBatteryUI(!!ok);
+          if (ok) showToast('🔋 Háttér-védelem bekapcsolva! Az Admin app többé nem alszik el. ✅');
+        };
+        try {
+          refreshAdminBatteryUI(!!nativeBridge.isBatteryOptimizationIgnored());
+        } catch (_) {}
+      }
     } else if (typeof Notification !== 'undefined') {
       if (Notification.permission === 'granted') {
         $('#adminPushBanner').classList.add('hidden');

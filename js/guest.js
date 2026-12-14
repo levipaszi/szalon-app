@@ -2590,6 +2590,47 @@
           setPushUI((r && r.reason) || 'Koppints az értesítések engedélyezésére!');
         }
       });
+
+      // Natív APK v1.4.0+ – 1 koppintásos akkumulátor-korlátozás feloldás (Samsung/Xiaomi mélyalvás ellen!)
+      const nativeBridge = window.ForfexNative;
+      if (nativeBridge && typeof nativeBridge.isBatteryOptimizationIgnored === 'function') {
+        const refreshGuestBatteryUI = (ignored) => {
+          const banner = $('#guestBatteryBanner');
+          const statusEl = $('#guestBatteryStatusText');
+          const modalBtn = $('#modalBatteryBtn');
+          if (ignored) {
+            if (banner) banner.classList.add('hidden');
+            if (modalBtn) modalBtn.classList.add('hidden');
+            if (statusEl) {
+              statusEl.textContent = '🔋 Háttér-védelem: Nem korlátozott (soha nem alszik el) ✅';
+              statusEl.classList.remove('hidden');
+            }
+          } else {
+            if (banner) banner.classList.remove('hidden');
+            if (modalBtn) modalBtn.classList.remove('hidden');
+            if (statusEl) {
+              statusEl.textContent = '🔋 Háttér-védelem: Korlátozott – koppints a feloldáshoz!';
+              statusEl.classList.remove('hidden');
+            }
+          }
+        };
+        const askBattery = () => {
+          try {
+            nativeBridge.requestIgnoreBatteryOptimization();
+          } catch (_) {}
+        };
+        const b1 = $('#enableBatteryBtn');
+        const b2 = $('#modalBatteryBtn');
+        if (b1 && !b1.dataset.bound) { b1.dataset.bound = '1'; b1.addEventListener('click', askBattery); }
+        if (b2 && !b2.dataset.bound) { b2.dataset.bound = '1'; b2.addEventListener('click', askBattery); }
+        window.__forfexBatteryStatusChanged = (ok) => {
+          refreshGuestBatteryUI(!!ok);
+          if (ok) showToast('🔋 Szuper! A telefonod többé nem altatja el az értesítéseket! ✅');
+        };
+        try {
+          refreshGuestBatteryUI(!!nativeBridge.isBatteryOptimizationIgnored());
+        } catch (_) {}
+      }
     } else if (typeof Notification !== 'undefined') {
       if (Notification.permission === 'granted') {
         $('#pushBanner').classList.add('hidden');

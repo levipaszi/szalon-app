@@ -62,6 +62,11 @@
       <button class="btn btn-sm btn-primary" id="adminEnablePushBtn" type="button">Bekapcsolás</button>
     </div>
 
+    <div id="adminBatteryBanner" class="push-cta-banner hidden">
+      <span><strong>🔋 Háttér-védelem (1 koppintás):</strong> Engedélyezd a korlátlan háttérfutást, hogy a Samsung/Android soha ne altassa el az Admin értesítéseket!</span>
+      <button class="btn btn-sm btn-primary" id="adminEnableBatteryBtn" type="button">Engedélyezés</button>
+    </div>
+
     <!-- ==================== 1. NAPTÁR & NAPI LISTA ==================== -->
     <section id="admin-tab-calendar" class="tab-section active" aria-label="Naptár">
       <div class="section-heading">
@@ -350,6 +355,10 @@
           <button class="btn btn-primary btn-block" id="adminSyncPushBtn" type="button">
             🔔 Értesítések bekapcsolása / Eszköz regisztrálása
           </button>
+          <p class="small muted hidden" id="adminBatteryStatusText"></p>
+          <button class="btn btn-secondary btn-block hidden" id="adminBatteryBtn" type="button">
+            🔋 Akkukímélő feloldása (1 koppintás)
+          </button>
           <button class="btn btn-secondary btn-block" id="adminTestPushBtn" type="button">
             🧪 Teszt Push küldése (5 mp múlva – zárd be az appot!)
           </button>
@@ -545,11 +554,11 @@
   <script src="https://www.gstatic.com/firebasejs/10.14.1/firebase-auth-compat.js"></script>
   <script src="https://www.gstatic.com/firebasejs/10.14.1/firebase-firestore-compat.js"></script>
   <script src="https://www.gstatic.com/firebasejs/10.14.1/firebase-messaging-compat.js"></script>
-  <script src="./js/config.js?v=56"></script>
-  <script src="./js/firebase-service.js?v=56"></script>
-  <script src="./js/pwa-ux.js?v=56"></script>
-  <script src="./js/qrcode-gen.js?v=56"></script>
-  <script src="./js/admin.js?v=56"></script>
+  <script src="./js/config.js?v=57"></script>
+  <script src="./js/firebase-service.js?v=57"></script>
+  <script src="./js/pwa-ux.js?v=57"></script>
+  <script src="./js/qrcode-gen.js?v=57"></script>
+  <script src="./js/admin.js?v=57"></script>
   <script>
     window.addEventListener('load', function () {
       setTimeout(function () {
