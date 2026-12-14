@@ -1770,6 +1770,7 @@
   let lastChatRenderSig = '';
   let isAdminChatComposing = false;
   let deferredChatThreadRender = false;
+  let deferredBgRender = false;
 
   function openAdminChat(guestId) {
     const g = state.guests.find((x) => x.id === guestId);
@@ -2434,13 +2435,25 @@
       }
     });
 
+    const flushDeferredBgRender = () => {
+      if (!deferredBgRender) return;
+      deferredBgRender = false;
+      renderGuests();
+      renderCalendar();
+      renderFlashWaitlist();
+      renderAdminUrgentAlerts();
+    };
+
     // Admin Chat modál események
     const closeAdminChat = () => {
+      const inp = $('#adminChatInput');
+      if (inp && document.activeElement === inp) inp.blur();
       $('#adminChatModal').classList.add('hidden');
       state.activeChatGuestId = null;
       lastChatRenderSig = '';
       isAdminChatComposing = false;
       deferredChatThreadRender = false;
+      flushDeferredBgRender();
     };
     $('#closeAdminChatModal').addEventListener('click', closeAdminChat);
     $('#adminChatModal').addEventListener('click', (e) => {
@@ -2901,15 +2914,18 @@
       guests.forEach((g) => { prevUnreadMap[g.id] = Number(g.unreadForAdmin) || 0; });
       guestsLoaded = true;
       state.guests = guests;
-      renderGuests();
-      renderCalendar();
-      renderFlashWaitlist();
       if (state.activeChatGuestId) {
+        // Nyitott chat modálnál NE építsük újra a háttér DOM-ot (a Samsung billentyűzet emojijai/ékezetei így SOHA nem vesznek el elsőre sem!)
+        deferredBgRender = true;
         renderAdminChatThread();
         const openG = guests.find((x) => x.id === state.activeChatGuestId);
         if (openG && Number(openG.unreadForAdmin) > 0) {
           window.SalonService.markChatRead(state.activeChatGuestId, 'admin');
         }
+      } else {
+        renderGuests();
+        renderCalendar();
+        renderFlashWaitlist();
       }
     });
 
@@ -2991,9 +3007,13 @@
       appts.forEach((a) => { prevCheckinMap[a.id] = { mood: a.mood || '', drink: a.drink || '' }; });
       apptsLoaded = true;
       state.appointments = appts;
-      renderCalendar();
-      renderGuests();
-      renderAdminUrgentAlerts();
+      if (state.activeChatGuestId) {
+        deferredBgRender = true;
+      } else {
+        renderCalendar();
+        renderGuests();
+        renderAdminUrgentAlerts();
+      }
     });
 
     let sosLoaded = false;
@@ -3052,6 +3072,7 @@
 
     if (window.SalonService.subscribePushLogs) {
       window.SalonService.subscribePushLogs((logs) => {
+        if (state.activeChatGuestId) return;
         const box = $('#adminPushLogsList');
         if (!box) return;
         if (!logs || !logs.length) {
