@@ -1691,7 +1691,7 @@
       pushPromise = sendPushNotification({
         targetRole: 'guest',
         guestId,
-        title: `💬 Válasz érkezett (${global.APP_CONFIG.SALON_NAME})`,
+        title: `💬 Üzenet érkezett (${global.APP_CONFIG.SALON_NAME})`,
         body: trimmed.slice(0, 120),
         url: './index.html#chat',
         dedupeKey
