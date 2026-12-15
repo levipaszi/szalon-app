@@ -3187,6 +3187,58 @@
       });
     }
 
+    if (window.SalonService.subscribeServerUsage) {
+      window.SalonService.subscribeServerUsage(({ usage, calSync }) => {
+        if (state.activeChatGuestId) return;
+        const box = $('#adminServerUsageBody');
+        if (!box) return;
+        const now = new Date();
+        const ymKey = `${now.getFullYear()}_${String(now.getMonth() + 1).padStart(2, '0')}`;
+        const ymLabel = `${now.getFullYear()}. ${String(now.getMonth() + 1).padStart(2, '0')}. hó`;
+        const m = (usage && usage.months && usage.months[ymKey]) || {};
+        const inv = Number(m.invocations || 0);
+        const reads = Number(m.estReads || 0);
+        const writes = Number(m.estWrites || 0);
+        const pushes = Number(m.pushes || 0);
+        const syncs = Number(m.calendarSyncs || 0);
+
+        const barRow = (label, used, limit, unitSuffix) => {
+          const pct = Math.min(100, (used / limit) * 100);
+          const pctText = pct < 0.01 && used > 0 ? '< 0,01%' : `${pct.toFixed(2).replace('.', ',')}%`;
+          const color = pct >= 85 ? '#ef4444' : pct >= 60 ? '#f59e0b' : '#10b981';
+          const visualWidth = used > 0 ? Math.max(2, pct) : 0;
+          return `
+            <div style="padding:8px 10px;border:1px solid var(--border);border-radius:10px;background:var(--surface-2);">
+              <div class="row-between" style="font-size:0.84rem;gap:6px;">
+                <span><strong>${esc(label)}</strong></span>
+                <span style="font-weight:700;color:${color};">${esc(pctText)}</span>
+              </div>
+              <div style="height:6px;border-radius:99px;background:rgba(148,163,184,0.22);margin:6px 0 4px;overflow:hidden;">
+                <div style="height:100%;width:${visualWidth}%;background:${color};border-radius:99px;transition:width 0.3s ease;"></div>
+              </div>
+              <div class="small muted" style="font-size:0.74rem;">${used.toLocaleString('hu-HU')} / ${limit.toLocaleString('hu-HU')} ${esc(unitSuffix || '')}</div>
+            </div>`;
+        };
+
+        const expMs = Number(calSync && calSync.watchExpirationMs || 0);
+        const watchOk = expMs > Date.now();
+        const watchDate = expMs ? new Date(expMs).toLocaleDateString('hu-HU', { month: 'short', day: 'numeric' }) : '–';
+
+        box.innerHTML = `
+          <div class="row-between small muted" style="margin-bottom:4px;">
+            <span>Aktuális hónap: <strong>${esc(ymLabel)}</strong></span>
+            <span>${watchOk ? `🟢 Webhook él (${esc(watchDate)}-ig)` : '🟡 Webhook frissül'}</span>
+          </div>
+          ${barRow('Szerver hívások (Cloud Functions)', inv, 2000000, 'hívás / hó ingyenes')}
+          ${barRow('Szerver adatbázis-olvasás (becsült)', reads, 1500000, 'olvasás / hó ingyenes')}
+          ${barRow('Szerver adatbázis-írás (becsült)', writes, 600000, 'írás / hó ingyenes')}
+          ${barRow('Időzített feladatok (Scheduler)', 1, 3, 'db ingyenes feladat')}
+          <div class="small muted" style="padding:6px 2px 0;font-size:0.78rem;">
+            🔔 Push értesítések ebben a hónapban: <strong>${pushes.toLocaleString('hu-HU')} db</strong> (korlátlan · 0 Ft) · 🔄 Naptárszinkron: <strong>${syncs.toLocaleString('hu-HU')}×</strong>
+          </div>`;
+      });
+    }
+
     // Villámgyors automatikus Google Naptár háttér-szinkron (180 napos turbó ablak):
     // Amint visszaváltasz a Google Naptárból a Forfex Adminba (5 mp-es védelemmel), 2-3 mp alatt átírja az új időpontot a vendéghez is!
     const triggerAdminAutoCalendarSync = () => {

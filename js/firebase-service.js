@@ -1779,6 +1779,28 @@
     );
   }
 
+  function subscribeServerUsage(cb) {
+    if (demoMode) {
+      cb({ usage: null, calSync: null });
+      return () => {};
+    }
+    let usage = null;
+    let calSync = null;
+    const emit = () => cb({ usage, calSync });
+    const u1 = db.collection('settings').doc('serverUsage').onSnapshot(
+      (snap) => { usage = snap.exists ? snap.data() : null; emit(); },
+      () => {}
+    );
+    const u2 = db.collection('settings').doc('calendarSync').onSnapshot(
+      (snap) => { calSync = snap.exists ? snap.data() : null; emit(); },
+      () => {}
+    );
+    return () => {
+      try { u1(); } catch (_) {}
+      try { u2(); } catch (_) {}
+    };
+  }
+
   global.SalonService = {
     init,
     isDemoMode: () => demoMode,
@@ -1823,6 +1845,7 @@
     clearAnnouncement,
     subscribePushLogs,
     subscribeCalendarTypos,
+    subscribeServerUsage,
     sendChatMessage,
     markChatRead,
     clearGuestChat,
