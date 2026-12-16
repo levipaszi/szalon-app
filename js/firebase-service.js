@@ -498,20 +498,30 @@
     if (auth) await auth.signOut().catch(() => {});
   }
 
-  // Google Apps Script Push & Szinkronizáló híd (automatikus 1x újrapróbálással Push esetén!)
+  // Firebase Cloud Functions v2 hitelesített API hívás (kriptográfiai Firebase Auth ID Tokennel, BRIDGE_SECRET nélkül!)
   async function callAppsScript(payload) {
     if (!isAppsScriptConfigured()) {
-      return { ok: false, skipped: true, reason: 'Apps Script URL nincs beállítva' };
+      return { ok: false, skipped: true, reason: 'Szerver URL nincs beállítva' };
     }
-    const bodyStr = JSON.stringify(Object.assign({}, payload, {
-      secret: global.APP_CONFIG.BRIDGE_SECRET
-    }));
+    let idToken = '';
+    try {
+      if (auth && !auth.currentUser && !demoMode) {
+        await Promise.race([
+          waitForAuthState(),
+          new Promise((r) => setTimeout(r, 1500))
+        ]);
+      }
+      if (auth && auth.currentUser) {
+        idToken = await auth.currentUser.getIdToken();
+      }
+    } catch (_) {}
+
+    const bodyStr = JSON.stringify(Object.assign({}, payload, { idToken }));
     const shouldRetry = payload && (payload.action === 'sendPush' || payload.action === 'broadcastFlash');
     const maxAttempts = shouldRetry ? 2 : 1;
 
     for (let attempt = 1; attempt <= maxAttempts; attempt++) {
       try {
-        // FONTOS: NE tegyünk keepalive: true-t Google Apps Scripthez, mert Chrome blokkolja a 302-es átirányítást!
         const res = await fetch(global.APP_CONFIG.APPS_SCRIPT_URL, {
           method: 'POST',
           mode: 'cors',
@@ -528,7 +538,7 @@
         }
       } catch (err) {
         if (attempt === maxAttempts) {
-          console.warn('Apps Script hívás hiba:', err);
+          console.warn('Szerver API hívás hiba:', err);
           return { ok: false, error: String(err) };
         }
       }

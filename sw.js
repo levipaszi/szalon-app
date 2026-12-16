@@ -6,7 +6,7 @@
      vissza az iOS a push feliratkozást!).
    ========================================================================== */
 
-const CACHE_NAME = 'forfex-vip-v2.8.7';
+const CACHE_NAME = 'forfex-vip-v2.8.8';
 const APP_SHELL = [
   './',
   './index.html',

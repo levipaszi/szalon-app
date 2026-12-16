@@ -2070,7 +2070,7 @@
     $('#urgentEarlierToggle').addEventListener('change', async (e) => {
       const enabled = e.target.checked;
       await window.SalonService.updateGuest(state.guestId, { urgentEarlier: enabled });
-      if (enabled && state.guest) {
+      if (enabled && state.guest && !(window.APP_CONFIG && window.APP_CONFIG.SERVER_DRIVEN_PUSH)) {
         window.SalonService.sendPushNotification({
           targetRole: 'admin',
           title: `⚡ Sürgős villám-várólista: ${state.guest.name}`,
