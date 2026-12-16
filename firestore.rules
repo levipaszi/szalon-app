@@ -113,7 +113,7 @@ service cloud.firestore {
       allow update, delete: if isAdmin();
     }
 
-    // 5. VIP Villám-időpontok: vendég olvashatja és jelentkezhet (csak applicants), létrehozás/döntés/törlés CSAK Admin!
+    // 5. VIP Villám-időpontok: vendég olvashatja és kizárólag a SAJÁT myGuestId() kulcsát írhatja be az applicants-be!
     match /flashSlots/{slotId} {
       allow read: if isSignedIn();
       allow create, delete: if isAdmin();
@@ -121,6 +121,12 @@ service cloud.firestore {
         hasSession()
         && resource.data.status == 'open'
         && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['applicants'])
+        && request.resource.data.applicants is map
+        && (
+          (!('applicants' in resource.data) || !(resource.data.applicants is map))
+            ? request.resource.data.applicants.keys().hasOnly([myGuestId()])
+            : request.resource.data.applicants.diff(resource.data.applicants).affectedKeys().hasOnly([myGuestId()])
+        )
       );
     }
 
